@@ -8,7 +8,20 @@ export {
   resolveConfig,
   validateConfig,
 } from "./config.js";
+export {
+  createSeparationConvergenceEstimator,
+  estimateConvergence,
+  SeparationConvergenceEstimator,
+} from "./convergence/separation.js";
+export type { ConvergenceEstimator } from "./convergence/types.js";
 export { ValidationError } from "./errors.js";
+export { ActiveMatchmaker, createActiveMatchmaker } from "./matchmaking/active.js";
+export type {
+  EngineState,
+  Matchmaker,
+  PairScoreBreakdown,
+  PairSelection,
+} from "./matchmaking/types.js";
 export type { RatingModel, RatingReplayContext } from "./rating/index.js";
 export {
   BradleyTerryModel,
