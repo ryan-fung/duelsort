@@ -5,301 +5,380 @@
 [![Node.js >= 22](https://img.shields.io/badge/node-%3E%3D22-339933?logo=nodejs&logoColor=white)](https://nodejs.org/)
 [![Zero runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-0-brightgreen)](package.json)
 
-**Duelsort is a zero-dependency, strictly typed TypeScript ranking engine that turns quick buckets and a handful of graded pairwise choices into a defensible ranked list and auto-generated tiers — for any domain.**
+Duelsort is a zero-dependency TypeScript library for ranking items with quick buckets and graded pairwise comparisons. It works for any domain because every item is an opaque string ID. The library contains no UI, storage, or domain-specific code.
 
-It knows nothing about songs, players, films, or UI. Every item is an opaque `ItemId` string, every state object is plain JSON, and every random decision comes from a seeded Mulberry32 PRNG. That makes it equally at home in a web app, a CLI, a Redux store, or a future Swift, Python, or Rust port.
+[![npm version](https://img.shields.io/npm/v/duelsort)](https://www.npmjs.com/package/duelsort)
+
+## How it works
+
+Duelsort turns a series of small decisions into a ranked list:
+
+1. **Quick bucket.** You place each item in a rough bucket such as `Love`, `Like`, or `Meh`. Buckets give the ranking a starting point.
+2. **Graded comparisons.** Duelsort asks you to compare two items and record how strongly you prefer one over the other.
+3. **Rank and group.** When the ranking is ready, Duelsort returns a sorted list and can split it into tiers.
 
 ```text
-                 ┌──────────────────────┐
-  Stage 1        │   Quick Bucket       │  soft priors or a strict partition
-  ──────────────▶│   Love / Like / Meh  │  unassigned + excluded are first-class
-                 └──────────┬───────────┘
-                            ▼
-                 ┌──────────────────────┐
-  Stage 2        │   Graded Battles     │  a_lot · a_slight · tie · b_slight · b_lot
-  ──────────────▶│   Active matchmaker  │  closeness + uncertainty + coverage + cooldown
-                 └──────────┬───────────┘
-                            ▼
-                 ┌──────────────────────┐
-  Stage 3        │   Ranked List        │  mu, sigma, 95% CI, comparison counts
-  ──────────────▶│   + Auto-Tiers       │  natural breaks · quantile · z-score · buckets
-                 └──────────────────────┘
+Quick buckets  ──▶  Graded comparisons  ──▶  Ranked list and tiers
+Love / Like / Meh   A lot, slight, or tie    S / A / B / C
 ```
 
-## Why Duelsort
+Duelsort handles three jobs:
 
-- **Event-sourced and deterministic.** Ratings are derived by replaying bucket priors and comparison history. Undo, mid-session config re-tuning, and snapshot restore need no hidden caches.
-- **Graded, not just binary.** The five built-in choices encode both direction and intensity; custom choices are supported through config.
-- **Active, scalable matchmaking.** Exhaustive pair scoring for up to 200 active items, and seeded neighbor/sample generation for larger playlists.
-- **Convergence meter built in.** Pairwise separation probabilities, an explicit tie/skip escape hatch, minimum coverage, progress, and an estimated remaining-question count.
-- **Auto-tiering.** Turn `mu` estimates into clean tiers with Jenks natural breaks, quantile slices, z-score bands, or the user's quick-bucket assignments.
-- **Plain JSON everywhere.** Snapshots, configs, and events contain no `Map`, `Set`, functions, or class instances, so the schema can be ported to other languages.
-- **Pluggable core.** Swap the rating model (Bradley-Terry or Elo), matchmaker, or convergence estimator without changing session code.
+- It stores comparison history and recalculates ratings from that history.
+- It chooses the next useful pair to compare.
+- It estimates when the ranking is ready and builds tier groups.
 
-## Installation
+Your application provides the item names, the buttons or prompts, and any storage.
+
+## Requirements
+
+- Node.js 22 or later. Duelsort is tested on Node.js 22, 24, and 26.
+- An ESM project, or a bundler that supports ESM packages.
+- npm or another package manager that can install packages from the npm registry.
+
+Duelsort has no runtime dependencies. See the [npm package page](https://www.npmjs.com/package/duelsort) for the current release.
+
+## Install Duelsort
+
+Run this command in your project:
 
 ```bash
 npm install duelsort
 ```
 
-Requires Node.js 22 or newer (tested on Node 22, 24, and 26). The published package has **zero runtime dependencies** and ships ESM plus `.d.ts` declarations.
+Then import the package in your code:
 
-## Quickstart
+```ts
+import { RankingSession, presets } from "duelsort";
+```
+
+To lock a specific release, install it with an exact version. For example:
+
+```bash
+npm install duelsort@0.2.0
+```
+
+## Quick start
+
+This example ranks four foods with custom bucket names. Replace the fixed `choice` value with input from your UI.
 
 ```ts
 import { presets, RankingSession } from "duelsort";
 
 const session = new RankingSession({
   seed: 42,
-  config: { ...presets.quickAlbum, bucketing: { ...presets.quickAlbum.bucketing, bucketOrder: ["Love", "Like", "Meh"] } },
-  items: ["a", "b", "c", "d"],
-  buckets: { a: "Love", b: "Like", c: "Meh", d: null },
+  config: {
+    ...presets.quickAlbum,
+    bucketing: {
+      ...presets.quickAlbum.bucketing,
+      bucketOrder: ["Love", "Like", "Meh"],
+    },
+  },
+  items: ["pizza", "tacos", "sushi", "pasta"],
+  buckets: {
+    pizza: "Love",
+    tacos: "Like",
+    sushi: "Love",
+    pasta: null,
+  },
 });
 
 while (!session.getConvergence().isConverged) {
   const pair = session.nextPair();
-  if (pair === null) break;
-  session.recordComparison(pair.a, pair.b, "a_slight"); // replace with the user's choice
+  if (pair === null) {
+    break;
+  }
+
+  // Ask the user to compare pair.a with pair.b.
+  // This example always records a slight win for pair.a.
+  session.recordComparison(pair.a, pair.b, "a_slight");
 }
+
+console.log(session.getRanking());
 console.log(session.getTiers(["S", "A", "B"]));
 ```
 
-In a real app, collect `while (!converged)` with a prompt showing `pair.a` and `pair.b`; `recordComparison` accepts `"a_lot"`, `"a_slight"`, `"tie"`, `"b_slight"`, `"b_lot"`, or any custom choice defined in `config.choices`.
+## Use Duelsort in your project
 
-## Core Concepts
+Follow these steps to add Duelsort to an app, CLI, or backend service.
 
-### 1. Quick buckets seed the priors
+### 1. Choose a preset
 
-Pass bucket names from **highest to lowest** in `config.bucketing.bucketOrder`. Buckets are centered around `rating.initialMu`, so the middle bucket (and unassigned items) get the neutral prior:
+Presets provide tested starting settings. Start with `presets.quickAlbum` for a typical list of 8 to 25 items.
 
-```text
-priorMu(bucketIndex) = initialMu + ((bucketCount - 1) / 2 - bucketIndex) * bucketSpacing * initialSigma
-```
+| Preset | Use it for | Bucket mode | Main behavior |
+| --- | --- | --- | --- |
+| `presets.quickAlbum` | Lists of 8 to 25 items | Soft | Focuses on nearby items and stops sooner |
+| `presets.balanced` | General-purpose ranking | Soft | Balanced defaults for matching and convergence |
+| `presets.largePlaylist` | Lists of 50 to 300 items | Soft | Samples pairs for large lists and boosts uncertain items |
+| `presets.strictTierList` | Hard tier lists such as S, A, B, C, D | Strict | Compares items only inside the same bucket |
 
-- Unassigned items receive `(initialMu, initialSigma)`.
-- Bucketed items receive the spaced `mu` above and the slightly tighter `config.bucketing.bucketSigma`.
-- In **soft** mode buckets only seed starting beliefs; ratings can drift across bucket boundaries and any two active items can meet.
-- In **strict** mode the matchmaker only pairs items with the exact same bucket value, and `getRanking()` orders strictly by bucket rank first, then by `mu` inside each bucket. Unassigned (`null`) items form their own trailing group.
-- Excluded items stay in `items` and the snapshot (so they can be restored), but are ignored by matchmaking, rankings, convergence, and tiers.
+You can change any setting after you create a session. For details, see [Configure Duelsort](#configure-duelsort).
 
-### 2. Graded comparisons
+### 2. Create a session
 
-| Choice | `scoreA` | `weight` | Meaning |
-| --- | ---: | ---: | --- |
-| `a_lot` | 1.0 | 1.8 | A is clearly better |
-| `a_slight` | 1.0 | 0.7 | A is slightly better |
-| `tie` | 0.5 | 0.8 | Genuine tie |
-| `b_slight` | 0.0 | 0.7 | B is slightly better |
-| `b_lot` | 0.0 | 1.8 | B is clearly better |
-
-A choice can be added or overridden with `config.choices`, for example `{ smash: { scoreA: 1, weight: 2.5 } }`. Counts treat `scoreA === 0.5` as a tie and any other score as a win for the side with the larger score.
-
-The default rating model is a **graded Bayesian Bradley-Terry** model:
-
-- Each item tracks a Gaussian belief `(mu, sigma)`; defaults are `mu = 25`, `sigma = 25/3`, `beta = 25/6`, `minSigma = 0.5`.
-- With `c = sqrt(sigma_a^2 + sigma_b^2 + 2 * beta^2)`, expected win probability is `p = 1 / (1 + exp(-(mu_a - mu_b) / c))`.
-- `mu` moves proportionally to `(sigma^2 / c) * weight * (scoreA - p)`.
-- `sigma^2` shrinks by a Fisher-information factor `p * (1 - p) * weight` scaled by `sigmaDecay`, and is always clamped at `minSigma^2`.
-
-`config.rating.mode` can be `"online"` (default) or `"batch-refined"`. Batch-refined mode runs an extra deterministic damped refinement pass over the history on top of the online replay. The pluggable `EloModel` uses graded Elo updates with `sigma = initialSigma / sqrt(1 + comparisons)` and a logistic `eloScale`.
-
-### 3. Active matchmaking
-
-`ActiveMatchmaker` scores every legal candidate pair (for `N <= 200`) or seeded neighborhoods plus under-compared samples (for `N > 200`):
-
-```text
-closeness      = closenessWeight  * 4 * p * (1 - p)
-uncertainty    = uncertaintyWeight * (sigma_a + sigma_b) / (2 * initialSigma)
-unplayed       = unplayedBonus * (count of items with 0 comparisons)
-focusMultiplier = focusMultiplier when an item is in the top focusTopK + focusBoundaryWindow
-cooldown       = -cooldownPenalty * (items appearing in the last cooldownWindow comparisons)
-repeat         = -repeatPenalty * prior comparisons of this pair
-total          = (closeness + uncertainty + unplayed) * focusMultiplier + cooldown + repeat
-```
-
-- Self-pairs and excluded items are never candidates.
-- Strict mode requires `buckets[a] === buckets[b]`.
-- Pairs explicitly tied, skipped, or compared `maxPairRepeats` times are exhausted. `selectNextPair` returns `null` only when no unexhausted legal pair remains.
-- Large-set sampling is deterministic per derived state (`seed`, history length, skipped-pair count); `nextPair()` never advances hidden RNG state, so snapshots restore identically.
-- Pair orientation is canonical (lexicographic by `ItemId`) for deterministic selection.
-
-### 4. Convergence and early stopping
-
-`getConvergence()` returns:
+Pass a list of item IDs, optional bucket assignments, and a configuration.
 
 ```ts
-{
-  progress: number;              // min(adjacent resolution, coverage) in [0, 1]
-  isConverged: boolean;
-  confidence: number;            // mean P(top > next) across adjacent pairs
-  estimatedRemaining: number;    // heuristic question count; 0 when converged
-  resolvedAdjacentPairs: number;
-  totalAdjacentPairs: number;
-}
+import { presets, RankingSession } from "duelsort";
+
+const session = new RankingSession({
+  seed: 42,
+  config: presets.quickAlbum,
+  items: ["item-1", "item-2", "item-3"],
+  buckets: {
+    "item-1": "S",
+    "item-2": "A",
+    "item-3": null,
+  },
+});
 ```
 
-- Active items are ranked (respecting strict bucket boundaries) and each adjacent pair is checked.
-- A pair is resolved when `P(item_i > item_{i+1}) >= separationThreshold` (default `0.75`) **or** when the user explicitly tied or skipped that adjacent pair. This avoids infinite loops on genuine ties.
-- Every active item must reach `minComparisonsPerItem` (default `2`), unless there are fewer than two active items.
-- In strict mode, boundaries between different buckets are not counted as adjacent pairs.
-- `estimatedRemaining` grows with unresolved separation gaps and coverage deficits and is intended as a progress-bar heuristic, not a guarantee.
+Keep these rules in mind:
 
-### 5. Undo, reconfigure, and snapshots
+- Item IDs must be unique strings. A duplicate item ID throws `ValidationError`.
+- A bucket value must be `null` or a name from `bucketOrder`.
+- The default bucket order is `["S", "A", "B", "C", "D"]`, from highest to lowest.
+- If you use your own bucket names, set `config.bucketing.bucketOrder` to match. List the highest bucket first.
+- `null` means unassigned. Unassigned items use the neutral starting rating.
+- The same seed and the same recorded actions always produce the same result.
 
-- `undo(steps = 1)` removes the last comparison events and returns whether anything was removed. Skips, bucket edits, and exclusions are current snapshot state and are not reverted by `undo()`.
-- `reconfigure(partialConfig)` deep-merges and validates the new config, then replays the existing history under it. It is atomic: invalid configs or removing a bucket that is still assigned throw `ValidationError` without changing the session.
-- Event IDs generated by the session use the deterministic `cmp-N` sequence. Session comparisons omit timestamps for reproducibility; optional timestamps already present in a snapshot are preserved.
-- Duplicate item IDs throw `ValidationError` on creation or `addItem` (the library does not silently deduplicate).
+### 3. Ask for comparisons
 
-## Usage
+Use `nextPair()` to get the next pair. The method returns `{ a, b }` or `null` when no legal pair remains.
 
-### Session API
+Ask the user which item they prefer and how strongly. Then pass that answer to `recordComparison(a, b, choice)`.
+
+| Choice | What it means |
+| --- | --- |
+| `"a_lot"` | `a` is much better than `b` |
+| `"a_slight"` | `a` is slightly better than `b` |
+| `"tie"` | `a` and `b` are equal |
+| `"b_slight"` | `b` is slightly better than `a` |
+| `"b_lot"` | `b` is much better than `a` |
+
+The choice always refers to the order of the two arguments. If `pair.a` is pizza and `pair.b` is pasta, `"b_lot"` means pasta is much better.
+
+You can add custom choices in `config.choices`. For example:
 
 ```ts
 const session = new RankingSession({
-  seed: 42,
-  config: { /* DeepPartial<RankingConfig> */ },
-  items: ["a", "b", "c"],
-  buckets: { a: "S", b: "A", c: null },
-});
-
-session.setBuckets({ a: "S", b: "B" });
-session.assignBucket("c", "A");
-session.excludeItem("b");
-session.includeItem("b");
-session.addItem("d", "B");
-session.removeItem("d"); // also purges history/skips that referenced d
-
-const pair = session.nextPair(); // { a, b } | null
-if (pair !== null) {
-  session.recordComparison(pair.a, pair.b, "a_slight");
-}
-session.skipPair("a", "b");
-session.undo(); // true if a comparison was removed
-
-session.reconfigure({ convergence: { separationThreshold: 0.8 } });
-
-const ranking = session.getRanking();
-const status = session.getConvergence();
-const tiers = session.getTiers(["S", "A", "B", "C"]);
-const snapshot = session.serialize();
-```
-
-`RankedItem` includes `id`, `rank`, `mu`, `sigma`, `ciLow`, `ciHigh` (`mu ± 1.96 * sigma`), `comparisons`, and `bucket`. Excluded items are omitted.
-
-Unknown item IDs, self-comparisons, unknown choices, unknown buckets, and corrupt snapshots throw the typed `ValidationError`.
-
-### Persistence
-
-```ts
-import { RankingSession, ValidationError } from "duelsort";
-
-const json = JSON.stringify(session.serialize());
-const restored = RankingSession.deserialize(JSON.parse(json));
-
-// Rankings, convergence, tiers, and next-pair predictions are identical.
-if (JSON.stringify(restored.getRanking()) !== JSON.stringify(session.getRanking())) {
-  throw new Error("unexpected replay mismatch");
-}
-```
-
-`SessionSnapshot` is versioned (`version: 1`) and contains only plain JSON:
-
-```ts
-{
-  version: 1,
-  seed,
-  config,
-  items,
-  buckets,
-  excluded,
-  history,
-  skippedPairs,
-}
-```
-
-`deserialize` validates the schema, config, item/bucket consistency, history events, choice names, and skipped pairs. Corrupt data raises `ValidationError`.
-
-### Auto-tiering
-
-```ts
-const tiers = session.getTiers(["S", "A", "B", "C"], { strategy: "natural-breaks" });
-```
-
-`assignTiers(rankedItems, tierLabels, options)` is also exported as a pure helper. Tier labels are ordered highest to lowest.
-
-| Strategy | Behaviour |
-| --- | --- |
-| `"natural-breaks"` (default) | Optimal 1D k-means / Jenks partition of `mu` into up to `tierLabels.length` clusters. Optional `minTierSize` caps cluster count when there are too few items. |
-| `"quantile"` | Contiguous ranked-list slices with sizes as even as possible; top tiers take the remainder. |
-| `"z-score"` | Standard-deviation bands around mean `mu`, using normal-quantile cut points so middle tiers are balanced. Identical `mu` values land in the middle tier. |
-| `"bucket"` | Groups by each item's existing `bucket` value in ranked-list order; labels are the bucket names (or `"Unassigned"`), and `tierLabels` is ignored. |
-
-Empty tiers are returned with `minMu: null`, `maxMu: null`. Duplicate/empty labels, unknown strategies, and invalid `minTierSize` throw `ValidationError`.
-
-### Batch-refined and Elo models
-
-```ts
-import { cloneConfig, RankingSession, presets } from "duelsort";
-
-const batchConfig = cloneConfig(presets.balanced);
-batchConfig.rating.mode = "batch-refined";
-batchConfig.rating.batchIterations = 4;
-
-const batchSession = new RankingSession({ config: batchConfig, items: ["a", "b", "c"] });
-
-const eloConfig = cloneConfig(presets.balanced);
-eloConfig.rating.model = "elo";
-eloConfig.rating.kFactor = 4;
-eloConfig.rating.eloScale = 25;
-const eloSession = new RankingSession({ config: eloConfig, items: ["a", "b", "c"] });
-```
-
-Counters (`comparisons`, `wins`, `losses`, `ties`) are still derived from history under both models.
-
-## Configuration & Presets
-
-Use `resolveConfig(partial)` to deep-merge over defaults with validation, `validateConfig(full)` to validate an unknown value, `mergeConfig(base, partial)` to merge over an existing config, and `cloneConfig(config)` for an explicit JSON-safe copy. `defaultConfig` and every `presets.*` object are deeply frozen.
-
-| Preset | Best for | Bucketing | Rating tuning | Convergence | Matchmaking highlights |
-| --- | --- | --- | --- | --- | --- |
-| `balanced` | General default | soft | Bradley-Terry defaults (`beta 25/6`, `sigmaDecay 1`) | threshold `0.75`, target `0.80`, min comparisons `2` | default weights, focus off, cooldown window `2` |
-| `quickAlbum` | 8–25 items, fast convergence | soft, `bucketSigma 6.5` | Bradley-Terry `beta 0.75`, `sigmaDecay 1.5` | threshold `0.80`, target `0.85`, min comparisons `2` | closeness `5`, repeat penalty `0.15`, cooldown penalty `0.3`, `maxPairRepeats 40`, focus off |
-| `largePlaylist` | 50–300 items | soft | Bradley-Terry `sigmaDecay 1.1` | threshold `0.75`, target `0.80`, min comparisons `1` | uncertainty `1.4`, unplayed bonus `4`, `focusTopK 25` with boundary window `3`, random sample `24` |
-| `strictTierList` | S/A/B/C/D player tier lists | **strict** | Bradley-Terry defaults | defaults | default weights, focus off |
-
-Every numeric weight is tuneable through `DeepPartial<RankingConfig>`:
-
-```ts
-const config = resolveConfig({
-  rating: { beta: 3, sigmaDecay: 1.2, mode: "batch-refined" },
-  bucketing: { mode: "soft", bucketOrder: ["A", "B", "C"], bucketSpacing: 1.5, bucketSigma: 6 },
-  matchmaking: {
-    closenessWeight: 1,
-    uncertaintyWeight: 0.75,
-    unplayedBonus: 2.5,
-    focusTopK: null,
-    focusBoundaryWindow: 2,
-    focusMultiplier: 1.35,
-    cooldownWindow: 2,
-    cooldownPenalty: 2.5,
-    repeatPenalty: 2.5,
-    tiePenalty: 8,
-    skipPenalty: 5,
-    maxPairRepeats: 2,
-    candidateNeighborCount: 16,
-    randomSampleSize: 16,
+  items: ["item-1", "item-2"],
+  config: {
+    choices: {
+      smash: { scoreA: 1, weight: 2.5 },
+    },
   },
-  convergence: { separationThreshold: 0.75, targetConfidence: 0.8, minComparisonsPerItem: 2 },
-  choices: { smash: { scoreA: 1, weight: 3 } },
+});
+
+session.recordComparison("item-1", "item-2", "smash");
+```
+
+A custom choice needs a `scoreA` value from `0` to `1` and a positive `weight`. A `scoreA` of `0.5` counts as a tie.
+
+### 4. Show progress and stop
+
+Call `getConvergence()` to show a progress bar or stop the comparison loop.
+
+```ts
+const status = session.getConvergence();
+
+console.log(status.progress);             // Number from 0 to 1
+console.log(status.isConverged);          // true when adjacent pairs are resolved
+console.log(status.confidence);           // Average separation of adjacent pairs
+console.log(status.estimatedRemaining);   // Rough number of questions left
+```
+
+| Field | Meaning |
+| --- | --- |
+| `progress` | Overall progress from `0` to `1`. It is the lower of pair separation progress and coverage progress. |
+| `isConverged` | `true` when all adjacent pairs are resolved and every active item has enough comparisons. |
+| `confidence` | Average probability that the item above another item is better across adjacent pairs. |
+| `estimatedRemaining` | A rough estimate of how many more questions are needed. It is `0` when converged. |
+| `resolvedAdjacentPairs` | Number of adjacent pairs that are already separated or marked as resolved. |
+| `totalAdjacentPairs` | Number of adjacent pairs being checked. |
+
+Stop when `isConverged` is `true` or when `nextPair()` returns `null`. An explicitly tied or skipped adjacent pair counts as resolved, so genuine ties do not cause an endless loop.
+
+To show a percentage in a UI, multiply `progress` by 100:
+
+```ts
+const percent = Math.round(session.getConvergence().progress * 100);
+```
+
+### 5. Show the ranked list
+
+Call `getRanking()` to get active items in order from best to worst.
+
+```ts
+const ranking = session.getRanking();
+
+for (const row of ranking) {
+  console.log(row.rank, row.id, row.mu, row.sigma);
+}
+```
+
+Each row contains these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `id` | The item ID. |
+| `rank` | Position in the list, starting at `1`. |
+| `mu` | Estimated strength. Higher is better. |
+| `sigma` | Uncertainty. Lower means more confidence. |
+| `ciLow` | Lower end of the 95% confidence interval: `mu - 1.96 * sigma`. |
+| `ciHigh` | Upper end of the 95% confidence interval: `mu + 1.96 * sigma`. |
+| `comparisons` | Number of comparisons recorded for this item. |
+| `bucket` | Bucket name or `null` when unassigned. |
+
+Excluded items do not appear in the ranking. In strict bucket mode, items are ordered by bucket first and by `mu` inside each bucket.
+
+### 6. Build tiers
+
+Call `getTiers(tierLabels, options)` to group the ranked list.
+
+```ts
+const tiers = session.getTiers(["S", "A", "B", "C"], {
+  strategy: "natural-breaks",
+});
+
+for (const group of tiers) {
+  console.log(group.label, group.items.map((item) => item.id));
+}
+```
+
+List tier labels from highest to lowest. These strategies are available:
+
+| Strategy | How it groups items |
+| --- | --- |
+| `"natural-breaks"` | Finds natural gaps in `mu` with a 1D clustering algorithm. This is the default. |
+| `"quantile"` | Splits the ranked list into groups of nearly equal size. Top groups take any extra items. |
+| `"z-score"` | Groups items by standard deviation bands around the average `mu`. |
+| `"bucket"` | Keeps the original bucket groups. Group labels are the bucket names or `"Unassigned"`. |
+
+The `natural-breaks` strategy accepts `minTierSize` to limit how small a non-empty group can be. An empty group has `minMu: null` and `maxMu: null`.
+
+If you use strict buckets, the `"bucket"` strategy matches the ranking order.
+
+### 7. Save and restore progress
+
+Snapshots are plain JSON. Store them in local storage, a database, a file, or any other place your app uses.
+
+```ts
+const snapshot = session.serialize();
+const savedText = JSON.stringify(snapshot);
+
+// Later, in the same app or another process:
+const restored = RankingSession.deserialize(JSON.parse(savedText));
+```
+
+The restored session returns the same ranking, convergence status, tiers, and next pair as the original session.
+
+A snapshot stores the seed, configuration, items, buckets, excluded items, comparison history, and skipped pairs. `deserialize()` checks the full structure and throws `ValidationError` when data is invalid.
+
+For a simple save-and-resume flow, call `serialize()` after each answer and replace the saved snapshot.
+
+### 8. Let users correct mistakes
+
+Your UI can expose these actions when needed:
+
+| Method | Effect |
+| --- | --- |
+| `session.undo(steps)` | Removes the last `steps` comparison events. Returns `false` when there is nothing to undo. |
+| `session.skipPair(a, b)` | Stops asking about a pair and marks that pair as resolved. |
+| `session.excludeItem(id)` | Removes an item from matchmaking, rankings, convergence, and tiers. |
+| `session.includeItem(id)` | Restores an excluded item. |
+| `session.assignBucket(id, bucket)` | Moves one item to a bucket or to `null`. |
+| `session.setBuckets(assignments)` | Replaces all bucket assignments. Items not listed become `null`. |
+| `session.addItem(id, bucket)` | Adds an item. Duplicate IDs throw `ValidationError`. |
+| `session.removeItem(id)` | Removes an item and any history or skips that refer to it. |
+| `session.reconfigure(partialConfig)` | Changes settings and replays the existing history. |
+
+`undo()` affects comparison history only. Bucket assignments, skipped pairs, and excluded items remain part of the current snapshot state.
+
+`recordComparison()` accepts repeated pairs when needed. A pair is no longer offered after a tie, a skip, or the configured repeat limit.
+
+## How buckets and comparisons work
+
+### Soft and strict buckets
+
+| Mode | How pairs are chosen | How the ranking is ordered |
+| --- | --- | --- |
+| Soft (default) | Any two active items can be paired. | By `mu` from highest to lowest. |
+| Strict | Only items in the same bucket can be paired. | By bucket order first, then by `mu` inside each bucket. |
+
+In strict mode, unassigned items form their own group and appear after named buckets. Strict mode works best when every item has a bucket.
+
+Buckets only set starting ratings. In soft mode, a low-bucket item can move above a high-bucket item after enough wins.
+
+Bucket spacing is centered on the neutral starting rating. With three buckets, the middle bucket and unassigned items start at `initialMu`, while the top and bottom buckets sit one spacing step above and below it. Bucketed items also start with a slightly smaller `sigma` than unassigned items.
+
+### Built-in comparison choices
+
+The default choices and weights are:
+
+| Choice | `scoreA` | `weight` |
+| --- | ---: | ---: |
+| `a_lot` | 1.0 | 1.8 |
+| `a_slight` | 1.0 | 0.7 |
+| `tie` | 0.5 | 0.8 |
+| `b_slight` | 0.0 | 0.7 |
+| `b_lot` | 0.0 | 1.8 |
+
+The default rating model is graded Bradley-Terry. It stores a strength value `mu` and an uncertainty value `sigma` for each item. A strong win moves `mu` more than a slight win. Each comparison also reduces `sigma`, but `sigma` never drops below `minSigma`.
+
+For an alternative model, set `config.rating.model` to `"elo"`. For iterative refinement over the history, set `config.rating.mode` to `"batch-refined"`. You can also supply a custom rating model. See [Extend Duelsort](#extend-duelsort).
+
+## Configure Duelsort
+
+Use `resolveConfig(partialConfig)` to merge changes over the defaults and validate the result. The returned object is a complete configuration, which is a plain JSON object.
+
+```ts
+import { resolveConfig } from "duelsort";
+
+const config = resolveConfig({
+  rating: { beta: 1, mode: "batch-refined" },
+  bucketing: {
+    mode: "soft",
+    bucketOrder: ["High", "Medium", "Low"],
+    bucketSpacing: 1.5,
+    bucketSigma: 6.5,
+  },
+  matchmaking: {
+    focusTopK: 10,
+    cooldownWindow: 2,
+  },
+  convergence: {
+    separationThreshold: 0.8,
+    minComparisonsPerItem: 2,
+  },
+  choices: {
+    favorite: { scoreA: 1, weight: 2.5 },
+  },
 });
 ```
 
-`tiePenalty` and `skipPenalty` document the heavy penalty intent for resolved pairs; in this implementation explicit ties and skips are treated as exhausted so they can never outrank fresh pairs and all-tie/all-skip sessions terminate.
+The configuration has five sections:
 
-## Extensibility
+- `rating` controls the rating model, starting values, learning weights, minimum uncertainty, and batch refinement.
+- `bucketing` controls soft or strict mode, bucket order, bucket spacing, and the starting uncertainty for bucketed items.
+- `matchmaking` controls how Duelsort scores candidate pairs. It includes weights for closeness, uncertainty, unplayed items, optional top-K focus, cooldown penalties, repeat penalties, and large-list sampling.
+- `convergence` controls the separation threshold, target confidence, and minimum comparisons per item.
+- `choices` maps answer names to `{ scoreA, weight }` objects.
 
-### Custom `RatingModel`
+The exported `presets` table shows working values for each section. You can clone a preset with `cloneConfig(preset)`, merge changes with `mergeConfig(currentConfig, partialConfig)`, or validate unknown data with `validateConfig(value)`. `defaultConfig` and every preset are deeply frozen.
+
+For exact field names and defaults, see [src/config.ts](src/config.ts).
+
+## Extend Duelsort
+
+The default modules cover common cases. You can replace the rating model, matchmaker, or convergence estimator without changing your session code.
+
+Runtime objects passed to a session are not serialized. A restored snapshot builds the default modules from its saved configuration. Use configuration options when a custom object must survive snapshot restore.
+
+### Custom rating model
+
+Implement the `RatingModel` interface and pass an instance as `ratingModel`.
 
 ```ts
 import { RankingSession } from "duelsort";
@@ -314,84 +393,107 @@ class MarginModel implements RatingModel {
     const delta = weight * (scoreA - 0.5) * 2;
     const tie = scoreA === 0.5;
     const aWon = scoreA > 0.5;
+
     return [
-      { ...a, mu: a.mu + delta, comparisons: a.comparisons + 1, wins: a.wins + (tie ? 0 : aWon ? 1 : 0), losses: a.losses + (tie ? 0 : aWon ? 0 : 1), ties: a.ties + (tie ? 1 : 0) },
-      { ...b, mu: b.mu - delta, comparisons: b.comparisons + 1, wins: b.wins + (tie ? 0 : aWon ? 0 : 1), losses: b.losses + (tie ? 0 : aWon ? 1 : 0), ties: b.ties + (tie ? 1 : 0) },
+      {
+        ...a,
+        mu: a.mu + delta,
+        comparisons: a.comparisons + 1,
+        wins: a.wins + (tie || !aWon ? 0 : 1),
+        losses: a.losses + (tie || aWon ? 0 : 1),
+        ties: a.ties + (tie ? 1 : 0),
+      },
+      {
+        ...b,
+        mu: b.mu - delta,
+        comparisons: b.comparisons + 1,
+        wins: b.wins + (tie || aWon ? 0 : 1),
+        losses: b.losses + (tie || !aWon ? 0 : 1),
+        ties: b.ties + (tie ? 1 : 0),
+      },
     ];
   }
 
   winProbability(a: Rating, b: Rating): number {
     return 1 / (1 + Math.exp(-(a.mu - b.mu) / 5));
   }
-
-  // Optional: recomputeAll(ratings, context, iterations) for batch-refined mode.
 }
 
-const session = new RankingSession({ items: ["a", "b"], ratingModel: new MarginModel() });
+const session = new RankingSession({
+  items: ["a", "b"],
+  ratingModel: new MarginModel(),
+});
 ```
 
-Pass a model via the runtime `ratingModel` option, implement `initialRating`, `update`, and `winProbability`, and update the outcome counters in `update`. `recomputeAll` is optional. Custom models, matchmakers, and estimators are runtime objects and are **not** serialized; `deserialize()` constructs defaults from the snapshot config, so use config-selectable models when snapshots must restore custom behaviour.
+`update()` must return new rating objects and update the outcome counters: `comparisons`, `wins`, `losses`, and `ties`. `recomputeAll()` is optional and enables batch-refined mode.
 
-### Custom `Matchmaker`
+### Custom matchmaker
+
+Implement the `Matchmaker` interface and pass it as `matchmaker`.
 
 ```ts
-import type { EngineState, Matchmaker, PairSelection } from "duelsort";
 import { RankingSession } from "duelsort";
+import type { EngineState, Matchmaker, PairSelection } from "duelsort";
 
-const leftToRight: Matchmaker = {
+const firstTwo: Matchmaker = {
   selectNextPair(state: EngineState): PairSelection | null {
     const active = state.items.filter((id) => !state.excluded.includes(id));
-    if (active.length < 2) return null;
     const [a, b] = active;
     return a !== undefined && b !== undefined ? { a, b } : null;
   },
 };
 
-const session = new RankingSession({ items: ["a", "b", "c"], matchmaker: leftToRight });
+const session = new RankingSession({
+  items: ["a", "b", "c"],
+  matchmaker: firstTwo,
+});
 ```
 
-The pure primitives are exported for state-library integrations: call `session.getState()` to get an `EngineState`, or `createActiveMatchmaker().selectNextPair(state)` and `estimateConvergence(state)` directly. A custom convergence estimator can be supplied with the `convergenceEstimator` option.
+To use the built-in logic outside a session, call `session.getState()` and pass the result to `createActiveMatchmaker().selectNextPair(state)` or `estimateConvergence(state)`. A custom convergence estimator can be passed as `convergenceEstimator`.
 
-## Cross-Language Porting
+## Use snapshots in other languages
 
-[`conformance/vectors.json`](conformance/vectors.json) contains golden scenarios for port verification:
+[`conformance/vectors.json`](conformance/vectors.json) contains five golden scenarios for cross-language ports:
 
-1. `soft-bucket-small` — soft buckets, `setBuckets`, graded outcomes, skip, re-assignment, quantile tiers.
-2. `strict-bucket-tier-list` — strict S/A/B partition ordering, tie outcome, bucket tiering.
-3. `undo-reconfigure-batch` — undo steps, deterministic event id reuse, batch-refined replay, choice-weight override.
-4. `tie-heavy` — all pairs tied or skipped; convergence resolves through explicit ties and matchmaking returns `null`.
-5. `elo-excluded-custom-choice` — Elo model, custom choice, exclusion, add/remove, skip, bucket tiering.
+1. `soft-bucket-small` covers soft buckets, graded answers, a skip, and bucket changes.
+2. `strict-bucket-tier-list` covers strict bucket ordering and ties.
+3. `undo-reconfigure-batch` covers undo, deterministic event IDs, batch refinement, and weight changes.
+4. `tie-heavy` covers tied and skipped pairs with a converged result and a `null` next pair.
+5. `elo-excluded-custom-choice` covers Elo ratings, custom choices, exclusion, add and remove, and bucket tiers.
 
-Each scenario stores a full initial `SessionSnapshot`, an ordered action list, optional tier requests, and expected final `RankedItem` values (`mu`, `sigma`, `ciLow`, `ciHigh`, counts, rank, bucket), convergence status, next pair, and tier groups. [`tests/conformance.test.ts`](tests/conformance.test.ts) verifies every numeric result within `1e-6`.
+Each scenario includes the full starting snapshot, an ordered action list, optional tier requests, and expected results. [`tests/conformance.test.ts`](tests/conformance.test.ts) checks every numeric value within `1e-6`.
 
-Notes for ports:
+When you port Duelsort, keep these rules:
 
-- Follow the same tie-breaks: rank by `mu` descending then `ItemId` lexicographically; in strict mode by bucket index first. Candidate pairs are canonicalized lexicographically.
-- Pairs with `N <= 200` use the exhaustive path and need no PRNG. The large-set path derives its per-call seed from `seed`, history length, and skipped-pair count using the 32-bit mix in [`src/matchmaking/active.ts`](src/matchmaking/active.ts), then runs Mulberry32.
-- Session-generated event IDs are `cmp-(history.length + 1)`, incrementing past any existing collision. Timestamps are omitted unless already present in a snapshot.
-- Regenerate the vectors after intentional behavioural changes with `npm run conformance:generate`, then review the diff carefully. Conformance numbers are a contract for ports.
+- Sort ranks by `mu` from highest to lowest, then by item ID in lexicographic order. In strict mode, sort by bucket index first.
+- Order candidate pairs canonically by item ID.
+- For more than 200 active items, matchmaking uses a seeded random sample. The 32-bit seed mix is in [`src/matchmaking/active.ts`](src/matchmaking/active.ts). For 200 items or fewer, all pairs are evaluated without random sampling.
+- Session event IDs use `cmp-(history.length + 1)` and skip any existing ID that collides.
+- Session comparisons do not add timestamps. Timestamps already stored in a snapshot are preserved.
 
-## Development
+Run `npm run conformance:generate` after an intentional behavior change, then review the diff carefully. Conformance values are a contract for ports.
+
+## Contribute to Duelsort
+
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull request. It covers:
+
+- Development environment setup with the pinned Node.js and npm versions.
+- Commands for tests, linting, type checking, builds, and the terminal demo.
+- Coding rules for strict TypeScript, deterministic behavior, snapshots, and tests.
+- Branch naming, Conventional Commits, pull requests, and required checks.
+- How to update conformance vectors and how maintainers publish releases.
+
+A short start:
 
 ```bash
-npm install
-npm run demo                 # interactive 12-item terminal ranker
-npm test                     # unit, edge-case, conformance, and sanity tests
-npm run typecheck            # tsc --noEmit (strict + exactOptional + noUncheckedIndexedAccess)
-npm run lint                 # Biome lint + format check
-npm run format               # apply Biome formatting
-npm run build                # ESM + declarations + zero-runtime-dependency verification
-npm run conformance:generate # rebuild conformance/vectors.json from the engine
+git clone https://github.com/ryan-fung/duelsort.git
+cd duelsort
+npm ci
+npm test
 ```
 
-CI runs on Node.js 22, 24, and 26 for every pull request and every push to `main`: `npm ci`, lint/format, strict typecheck, full tests including conformance vectors and the fast seeded sanity check, and build verification. The build script asserts that `package.json` declares no runtime `dependencies` and that ESM and declaration artifacts exist.
+## License and attribution
 
-For local development, [`.nvmrc`](.nvmrc) pins Node `26.15.1` and `packageManager` pins npm `12.2.3`. If you use `fnm`, run `fnm use` before `npm ci`.
+Duelsort is licensed under the Apache License, Version 2.0. See [`LICENSE`](LICENSE) for the full license text, including the patent grant.
 
-The repository follows Conventional Commits and develops milestones on feature branches with pull requests; `main` is kept releasable.
-
-## License & Attribution
-
-Licensed under the **Apache License, Version 2.0**. See [`LICENSE`](LICENSE) for the full license text, including the express patent grant.
-
-Duelsort is copyright 2026 Ryan Fung. Downstream distributions that include or derive from Duelsort must retain the [`NOTICE`](NOTICE) file and its attribution/copyright notices, as required by Apache-2.0. The license permits personal, open-source, and commercial use.
+Duelsort is copyright 2026 Ryan Fung. Downstream distributions that include or derive from Duelsort must retain the [`NOTICE`](NOTICE) file and its attribution notices, as required by Apache-2.0. The license permits personal, open-source, and commercial use.

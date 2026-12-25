@@ -8,6 +8,7 @@
       "!node_modules",
       "!HANDOFF.md",
       "!README.md",
+      "!CONTRIBUTING.md",
       "!package-lock.json",
       "!conformance"
     ]
