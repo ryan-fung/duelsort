@@ -387,11 +387,19 @@ export function validateConfig(value: unknown): RankingConfig {
   return { rating, bucketing, matchmaking, convergence, choices };
 }
 
+/** Merge a partial configuration over an existing full configuration. */
+export function mergeConfig(
+  base: RankingConfig,
+  partial?: DeepPartial<RankingConfig>,
+): RankingConfig {
+  const cloned = cloneConfig(base);
+  const merged = partial === undefined ? cloned : deepMerge(cloned, partial, "config");
+  return validateConfig(merged);
+}
+
 /** Merge a partial configuration over defaults and validate the result. */
 export function resolveConfig(partial?: DeepPartial<RankingConfig>): RankingConfig {
-  const base = cloneConfig(DEFAULT_CONFIG);
-  const merged = partial === undefined ? base : deepMerge(base, partial, "config");
-  return validateConfig(merged);
+  return mergeConfig(DEFAULT_CONFIG, partial);
 }
 
 function deepFreeze<T>(value: T): T {
