@@ -1,0 +1,1324 @@
+{
+  "version": 1,
+  "tolerance": 0.000001,
+  "scenarios": [
+    {
+      "name": "soft-bucket-small",
+      "description": "Small soft-bucket session with setBuckets, quick-bucket priors, mixed graded outcomes, a skip, and a re-assignment.",
+      "initial": {
+        "version": 1,
+        "seed": 101,
+        "config": {
+          "rating": {
+            "model": "bradley-terry",
+            "mode": "online",
+            "initialMu": 25,
+            "initialSigma": 8.333333333333334,
+            "beta": 4.166666666666667,
+            "minSigma": 0.5,
+            "sigmaDecay": 1,
+            "kFactor": 4,
+            "eloScale": 25,
+            "batchIterations": 8
+          },
+          "bucketing": {
+            "mode": "soft",
+            "bucketOrder": [
+              "Love",
+              "Like",
+              "Meh"
+            ],
+            "bucketSpacing": 1.5,
+            "bucketSigma": 7.083333333333334
+          },
+          "matchmaking": {
+            "closenessWeight": 1,
+            "uncertaintyWeight": 0.75,
+            "unplayedBonus": 2.5,
+            "focusTopK": null,
+            "focusBoundaryWindow": 2,
+            "focusMultiplier": 1.35,
+            "cooldownWindow": 2,
+            "cooldownPenalty": 2.5,
+            "repeatPenalty": 2.5,
+            "tiePenalty": 8,
+            "skipPenalty": 5,
+            "maxPairRepeats": 2,
+            "candidateNeighborCount": 16,
+            "randomSampleSize": 16
+          },
+          "convergence": {
+            "separationThreshold": 0.75,
+            "targetConfidence": 0.8,
+            "minComparisonsPerItem": 2
+          },
+          "choices": {
+            "a_lot": {
+              "scoreA": 1,
+              "weight": 1.8
+            },
+            "a_slight": {
+              "scoreA": 1,
+              "weight": 0.7
+            },
+            "tie": {
+              "scoreA": 0.5,
+              "weight": 0.8
+            },
+            "b_slight": {
+              "scoreA": 0,
+              "weight": 0.7
+            },
+            "b_lot": {
+              "scoreA": 0,
+              "weight": 1.8
+            }
+          }
+        },
+        "items": [
+          "alpha",
+          "beta",
+          "gamma",
+          "delta",
+          "epsilon",
+          "zeta"
+        ],
+        "buckets": {
+          "alpha": null,
+          "beta": null,
+          "gamma": null,
+          "delta": null,
+          "epsilon": null,
+          "zeta": null
+        },
+        "excluded": [],
+        "history": [],
+        "skippedPairs": []
+      },
+      "actions": [
+        {
+          "type": "setBuckets",
+          "assignments": {
+            "alpha": "Love",
+            "beta": "Love",
+            "gamma": "Like",
+            "delta": "Meh",
+            "epsilon": null,
+            "zeta": "Like"
+          }
+        },
+        {
+          "type": "recordComparison",
+          "a": "alpha",
+          "b": "beta",
+          "choice": "a_slight"
+        },
+        {
+          "type": "recordComparison",
+          "a": "gamma",
+          "b": "zeta",
+          "choice": "a_lot"
+        },
+        {
+          "type": "recordComparison",
+          "a": "alpha",
+          "b": "gamma",
+          "choice": "a_lot"
+        },
+        {
+          "type": "recordComparison",
+          "a": "beta",
+          "b": "delta",
+          "choice": "a_lot"
+        },
+        {
+          "type": "recordComparison",
+          "a": "delta",
+          "b": "epsilon",
+          "choice": "tie"
+        },
+        {
+          "type": "recordComparison",
+          "a": "epsilon",
+          "b": "zeta",
+          "choice": "b_slight"
+        },
+        {
+          "type": "skipPair",
+          "a": "beta",
+          "b": "zeta"
+        },
+        {
+          "type": "assignBucket",
+          "id": "zeta",
+          "bucket": "Love"
+        }
+      ],
+      "expected": {
+        "ranking": [
+          {
+            "id": "alpha",
+            "rank": 1,
+            "mu": 41.45675748516404,
+            "sigma": 6.3238575298762,
+            "ciLow": 29.061996726606687,
+            "ciHigh": 53.851518243721394,
+            "comparisons": 2,
+            "bucket": "Love"
+          },
+          {
+            "id": "beta",
+            "rank": 2,
+            "mu": 36.830878690929076,
+            "sigma": 6.623120107578332,
+            "ciLow": 23.849563280075543,
+            "ciHigh": 49.81219410178261,
+            "comparisons": 2,
+            "bucket": "Love"
+          },
+          {
+            "id": "zeta",
+            "rank": 3,
+            "mu": 32.582218038486324,
+            "sigma": 6.457485525382248,
+            "ciLow": 19.92554640873712,
+            "ciHigh": 45.23888966823553,
+            "comparisons": 2,
+            "bucket": "Love"
+          },
+          {
+            "id": "gamma",
+            "rank": 4,
+            "mu": 28.510266681133448,
+            "sigma": 6.146132202021347,
+            "ciLow": 16.46384756517161,
+            "ciHigh": 40.556685797095284,
+            "comparisons": 2,
+            "bucket": "Like"
+          },
+          {
+            "id": "epsilon",
+            "rank": 5,
+            "mu": 22.58249758561989,
+            "sigma": 7.74822096381576,
+            "ciLow": 7.395984496541001,
+            "ciHigh": 37.76901067469878,
+            "comparisons": 2,
+            "bucket": null
+          },
+          {
+            "id": "delta",
+            "rank": 6,
+            "mu": 12.35551966969122,
+            "sigma": 6.671829040794228,
+            "ciLow": -0.721265250265466,
+            "ciHigh": 25.432304589647906,
+            "comparisons": 2,
+            "bucket": "Meh"
+          }
+        ],
+        "convergence": {
+          "progress": 0.4,
+          "isConverged": false,
+          "confidence": 0.6248809550514889,
+          "estimatedRemaining": 13,
+          "resolvedAdjacentPairs": 2,
+          "totalAdjacentPairs": 5
+        },
+        "nextPair": {
+          "a": "beta",
+          "b": "gamma"
+        },
+        "tierGroups": [
+          [
+            {
+              "label": "S",
+              "itemIds": [
+                "alpha",
+                "beta"
+              ],
+              "minMu": 36.830878690929076,
+              "maxMu": 41.45675748516404
+            },
+            {
+              "label": "A",
+              "itemIds": [
+                "zeta",
+                "gamma"
+              ],
+              "minMu": 28.510266681133448,
+              "maxMu": 32.582218038486324
+            },
+            {
+              "label": "B",
+              "itemIds": [
+                "epsilon"
+              ],
+              "minMu": 22.58249758561989,
+              "maxMu": 22.58249758561989
+            },
+            {
+              "label": "C",
+              "itemIds": [
+                "delta"
+              ],
+              "minMu": 12.35551966969122,
+              "maxMu": 12.35551966969122
+            }
+          ]
+        ]
+      },
+      "tierRequests": [
+        {
+          "labels": [
+            "S",
+            "A",
+            "B",
+            "C"
+          ],
+          "options": {
+            "strategy": "quantile"
+          }
+        }
+      ]
+    },
+    {
+      "name": "strict-bucket-tier-list",
+      "description": "Strict S/A/B tier list; comparisons stay inside buckets and ranking is grouped by bucket rank before mu.",
+      "initial": {
+        "version": 1,
+        "seed": 202,
+        "config": {
+          "rating": {
+            "model": "bradley-terry",
+            "mode": "online",
+            "initialMu": 25,
+            "initialSigma": 8.333333333333334,
+            "beta": 4.166666666666667,
+            "minSigma": 0.5,
+            "sigmaDecay": 1,
+            "kFactor": 4,
+            "eloScale": 25,
+            "batchIterations": 8
+          },
+          "bucketing": {
+            "mode": "strict",
+            "bucketOrder": [
+              "S",
+              "A",
+              "B",
+              "C",
+              "D"
+            ],
+            "bucketSpacing": 1.5,
+            "bucketSigma": 7.083333333333334
+          },
+          "matchmaking": {
+            "closenessWeight": 1,
+            "uncertaintyWeight": 0.75,
+            "unplayedBonus": 2.5,
+            "focusTopK": null,
+            "focusBoundaryWindow": 2,
+            "focusMultiplier": 1.35,
+            "cooldownWindow": 2,
+            "cooldownPenalty": 2.5,
+            "repeatPenalty": 2.5,
+            "tiePenalty": 8,
+            "skipPenalty": 5,
+            "maxPairRepeats": 2,
+            "candidateNeighborCount": 16,
+            "randomSampleSize": 16
+          },
+          "convergence": {
+            "separationThreshold": 0.75,
+            "targetConfidence": 0.8,
+            "minComparisonsPerItem": 2
+          },
+          "choices": {
+            "a_lot": {
+              "scoreA": 1,
+              "weight": 1.8
+            },
+            "a_slight": {
+              "scoreA": 1,
+              "weight": 0.7
+            },
+            "tie": {
+              "scoreA": 0.5,
+              "weight": 0.8
+            },
+            "b_slight": {
+              "scoreA": 0,
+              "weight": 0.7
+            },
+            "b_lot": {
+              "scoreA": 0,
+              "weight": 1.8
+            }
+          }
+        },
+        "items": [
+          "s1",
+          "s2",
+          "s3",
+          "a1",
+          "a2",
+          "a3",
+          "b1",
+          "b2"
+        ],
+        "buckets": {
+          "s1": "S",
+          "s2": "S",
+          "s3": "S",
+          "a1": "A",
+          "a2": "A",
+          "a3": "A",
+          "b1": "B",
+          "b2": "B"
+        },
+        "excluded": [],
+        "history": [],
+        "skippedPairs": []
+      },
+      "actions": [
+        {
+          "type": "recordComparison",
+          "a": "s1",
+          "b": "s2",
+          "choice": "a_slight"
+        },
+        {
+          "type": "recordComparison",
+          "a": "s2",
+          "b": "s3",
+          "choice": "a_lot"
+        },
+        {
+          "type": "recordComparison",
+          "a": "s1",
+          "b": "s3",
+          "choice": "a_lot"
+        },
+        {
+          "type": "recordComparison",
+          "a": "a1",
+          "b": "a2",
+          "choice": "a_lot"
+        },
+        {
+          "type": "recordComparison",
+          "a": "a2",
+          "b": "a3",
+          "choice": "tie"
+        },
+        {
+          "type": "recordComparison",
+          "a": "a1",
+          "b": "a3",
+          "choice": "a_lot"
+        },
+        {
+          "type": "recordComparison",
+          "a": "b1",
+          "b": "b2",
+          "choice": "b_lot"
+        },
+        {
+          "type": "recordComparison",
+          "a": "b1",
+          "b": "b2",
+          "choice": "b_lot"
+        }
+      ],
+      "expected": {
+        "ranking": [
+          {
+            "id": "s1",
+            "rank": 1,
+            "mu": 54.35822243416507,
+            "sigma": 6.275703323915641,
+            "ciLow": 42.05784391929041,
+            "ciHigh": 66.65860094903972,
+            "comparisons": 2,
+            "bucket": "S"
+          },
+          {
+            "id": "s2",
+            "rank": 2,
+            "mu": 52.40817965786592,
+            "sigma": 6.27941072969578,
+            "ciLow": 40.10053462766219,
+            "ciHigh": 64.71582468806965,
+            "comparisons": 2,
+            "bucket": "S"
+          },
+          {
+            "id": "s3",
+            "rank": 3,
+            "mu": 43.28253020213092,
+            "sigma": 5.974299653705813,
+            "ciLow": 31.572902880867527,
+            "ciHigh": 54.99215752339431,
+            "comparisons": 2,
+            "bucket": "S"
+          },
+          {
+            "id": "a1",
+            "rank": 4,
+            "mu": 44.14488428742528,
+            "sigma": 5.967622235517023,
+            "ciLow": 32.44834470581191,
+            "ciHigh": 55.84142386903864,
+            "comparisons": 2,
+            "bucket": "A"
+          },
+          {
+            "id": "a3",
+            "rank": 5,
+            "mu": 34.136732969834824,
+            "sigma": 6.22338090599033,
+            "ciLow": 21.938906394093777,
+            "ciHigh": 46.33455954557587,
+            "comparisons": 2,
+            "bucket": "A"
+          },
+          {
+            "id": "a2",
+            "rank": 6,
+            "mu": 33.86837697677303,
+            "sigma": 6.253835166315243,
+            "ciLow": 21.610860050795154,
+            "ciHigh": 46.1258939027509,
+            "comparisons": 2,
+            "bucket": "A"
+          },
+          {
+            "id": "b2",
+            "rank": 7,
+            "mu": 31.157955468297743,
+            "sigma": 5.993726722553477,
+            "ciLow": 19.410251092092928,
+            "ciHigh": 42.90565984450256,
+            "comparisons": 2,
+            "bucket": "B"
+          },
+          {
+            "id": "b1",
+            "rank": 8,
+            "mu": 18.842044531702257,
+            "sigma": 5.993726722553477,
+            "ciLow": 7.0943401554974415,
+            "ciHigh": 30.589748907907072,
+            "comparisons": 2,
+            "bucket": "B"
+          }
+        ],
+        "convergence": {
+          "progress": 0.4,
+          "isConverged": false,
+          "confidence": 0.6493812774801833,
+          "estimatedRemaining": 10,
+          "resolvedAdjacentPairs": 2,
+          "totalAdjacentPairs": 5
+        },
+        "nextPair": {
+          "a": "s1",
+          "b": "s2"
+        },
+        "tierGroups": [
+          [
+            {
+              "label": "S",
+              "itemIds": [
+                "s1",
+                "s2",
+                "s3"
+              ],
+              "minMu": 43.28253020213092,
+              "maxMu": 54.35822243416507
+            },
+            {
+              "label": "A",
+              "itemIds": [
+                "a1",
+                "a3",
+                "a2"
+              ],
+              "minMu": 33.86837697677303,
+              "maxMu": 44.14488428742528
+            },
+            {
+              "label": "B",
+              "itemIds": [
+                "b2",
+                "b1"
+              ],
+              "minMu": 18.842044531702257,
+              "maxMu": 31.157955468297743
+            }
+          ]
+        ]
+      },
+      "tierRequests": [
+        {
+          "labels": [
+            "S",
+            "A",
+            "B",
+            "C"
+          ],
+          "options": {
+            "strategy": "bucket"
+          }
+        }
+      ]
+    },
+    {
+      "name": "undo-reconfigure-batch",
+      "description": "Undo removes the last comparisons, a new event reuses the deterministic sequence, and reconfigure replays history under a batch-refined model and heavier a_lot weight.",
+      "initial": {
+        "version": 1,
+        "seed": 303,
+        "config": {
+          "rating": {
+            "model": "bradley-terry",
+            "mode": "online",
+            "initialMu": 25,
+            "initialSigma": 8.333333333333334,
+            "beta": 4.166666666666667,
+            "minSigma": 0.5,
+            "sigmaDecay": 1,
+            "kFactor": 4,
+            "eloScale": 25,
+            "batchIterations": 8
+          },
+          "bucketing": {
+            "mode": "soft",
+            "bucketOrder": [
+              "High",
+              "Medium",
+              "Low"
+            ],
+            "bucketSpacing": 1.5,
+            "bucketSigma": 7.083333333333334
+          },
+          "matchmaking": {
+            "closenessWeight": 1,
+            "uncertaintyWeight": 0.75,
+            "unplayedBonus": 2.5,
+            "focusTopK": null,
+            "focusBoundaryWindow": 2,
+            "focusMultiplier": 1.35,
+            "cooldownWindow": 2,
+            "cooldownPenalty": 2.5,
+            "repeatPenalty": 2.5,
+            "tiePenalty": 8,
+            "skipPenalty": 5,
+            "maxPairRepeats": 5,
+            "candidateNeighborCount": 16,
+            "randomSampleSize": 16
+          },
+          "convergence": {
+            "separationThreshold": 0.75,
+            "targetConfidence": 0.8,
+            "minComparisonsPerItem": 2
+          },
+          "choices": {
+            "a_lot": {
+              "scoreA": 1,
+              "weight": 1.8
+            },
+            "a_slight": {
+              "scoreA": 1,
+              "weight": 0.7
+            },
+            "tie": {
+              "scoreA": 0.5,
+              "weight": 0.8
+            },
+            "b_slight": {
+              "scoreA": 0,
+              "weight": 0.7
+            },
+            "b_lot": {
+              "scoreA": 0,
+              "weight": 1.8
+            }
+          }
+        },
+        "items": [
+          "one",
+          "two",
+          "three",
+          "four",
+          "five"
+        ],
+        "buckets": {
+          "one": "High",
+          "two": "Medium",
+          "three": "Medium",
+          "four": "Low",
+          "five": null
+        },
+        "excluded": [],
+        "history": [],
+        "skippedPairs": []
+      },
+      "actions": [
+        {
+          "type": "recordComparison",
+          "a": "one",
+          "b": "two",
+          "choice": "a_lot"
+        },
+        {
+          "type": "recordComparison",
+          "a": "two",
+          "b": "three",
+          "choice": "a_slight"
+        },
+        {
+          "type": "recordComparison",
+          "a": "three",
+          "b": "four",
+          "choice": "b_lot"
+        },
+        {
+          "type": "recordComparison",
+          "a": "four",
+          "b": "five",
+          "choice": "tie"
+        },
+        {
+          "type": "skipPair",
+          "a": "one",
+          "b": "five"
+        },
+        {
+          "type": "undo"
+        },
+        {
+          "type": "undo"
+        },
+        {
+          "type": "recordComparison",
+          "a": "three",
+          "b": "four",
+          "choice": "a_lot"
+        },
+        {
+          "type": "reconfigure",
+          "config": {
+            "rating": {
+              "mode": "batch-refined",
+              "batchIterations": 4,
+              "sigmaDecay": 1.2
+            },
+            "choices": {
+              "a_lot": {
+                "weight": 2
+              }
+            }
+          }
+        }
+      ],
+      "expected": {
+        "ranking": [
+          {
+            "id": "one",
+            "rank": 1,
+            "mu": 41.05022553402767,
+            "sigma": 6.054341971575682,
+            "ciLow": 29.18371526973933,
+            "ciHigh": 52.916735798316004,
+            "comparisons": 1,
+            "bucket": "High"
+          },
+          {
+            "id": "three",
+            "rank": 2,
+            "mu": 25.45579395993684,
+            "sigma": 5.627621345354809,
+            "ciLow": 14.425656123041415,
+            "ciHigh": 36.48593179683227,
+            "comparisons": 2,
+            "bucket": "Medium"
+          },
+          {
+            "id": "five",
+            "rank": 3,
+            "mu": 25,
+            "sigma": 8.333333333333334,
+            "ciLow": 8.666666666666664,
+            "ciHigh": 41.333333333333336,
+            "comparisons": 0,
+            "bucket": null
+          },
+          {
+            "id": "two",
+            "rank": 4,
+            "mu": 24.282346873643824,
+            "sigma": 5.674726830903806,
+            "ciLow": 13.159882285072365,
+            "ciHigh": 35.404811462215285,
+            "comparisons": 2,
+            "bucket": "Medium"
+          },
+          {
+            "id": "four",
+            "rank": 5,
+            "mu": 8.685486775165938,
+            "sigma": 5.9909658695244445,
+            "ciLow": -3.056806329101974,
+            "ciHigh": 20.42777987943385,
+            "comparisons": 1,
+            "bucket": "Low"
+          }
+        ],
+        "convergence": {
+          "progress": 0.5,
+          "isConverged": false,
+          "confidence": 0.6678118004783,
+          "estimatedRemaining": 14,
+          "resolvedAdjacentPairs": 2,
+          "totalAdjacentPairs": 4
+        },
+        "nextPair": {
+          "a": "five",
+          "b": "two"
+        },
+        "tierGroups": [
+          [
+            {
+              "label": "S",
+              "itemIds": [
+                "one"
+              ],
+              "minMu": 41.05022553402767,
+              "maxMu": 41.05022553402767
+            },
+            {
+              "label": "A",
+              "itemIds": [
+                "three",
+                "five",
+                "two"
+              ],
+              "minMu": 24.282346873643824,
+              "maxMu": 25.45579395993684
+            },
+            {
+              "label": "B",
+              "itemIds": [
+                "four"
+              ],
+              "minMu": 8.685486775165938,
+              "maxMu": 8.685486775165938
+            }
+          ]
+        ]
+      },
+      "tierRequests": [
+        {
+          "labels": [
+            "S",
+            "A",
+            "B"
+          ],
+          "options": {
+            "strategy": "natural-breaks"
+          }
+        }
+      ]
+    },
+    {
+      "name": "tie-heavy",
+      "description": "Every pair is tied or skipped; explicit ties resolve adjacent pairs, coverage is met, nextPair is null, and quantile tiers stay evenly sized.",
+      "initial": {
+        "version": 1,
+        "seed": 404,
+        "config": {
+          "rating": {
+            "model": "bradley-terry",
+            "mode": "online",
+            "initialMu": 25,
+            "initialSigma": 8.333333333333334,
+            "beta": 4.166666666666667,
+            "minSigma": 0.5,
+            "sigmaDecay": 1,
+            "kFactor": 4,
+            "eloScale": 25,
+            "batchIterations": 8
+          },
+          "bucketing": {
+            "mode": "soft",
+            "bucketOrder": [
+              "High",
+              "Medium",
+              "Low"
+            ],
+            "bucketSpacing": 1.5,
+            "bucketSigma": 7.083333333333334
+          },
+          "matchmaking": {
+            "closenessWeight": 1,
+            "uncertaintyWeight": 0.75,
+            "unplayedBonus": 2.5,
+            "focusTopK": null,
+            "focusBoundaryWindow": 2,
+            "focusMultiplier": 1.35,
+            "cooldownWindow": 2,
+            "cooldownPenalty": 2.5,
+            "repeatPenalty": 2.5,
+            "tiePenalty": 8,
+            "skipPenalty": 5,
+            "maxPairRepeats": 2,
+            "candidateNeighborCount": 16,
+            "randomSampleSize": 16
+          },
+          "convergence": {
+            "separationThreshold": 0.75,
+            "targetConfidence": 0.8,
+            "minComparisonsPerItem": 2
+          },
+          "choices": {
+            "a_lot": {
+              "scoreA": 1,
+              "weight": 1.8
+            },
+            "a_slight": {
+              "scoreA": 1,
+              "weight": 0.7
+            },
+            "tie": {
+              "scoreA": 0.5,
+              "weight": 0.8
+            },
+            "b_slight": {
+              "scoreA": 0,
+              "weight": 0.7
+            },
+            "b_lot": {
+              "scoreA": 0,
+              "weight": 1.8
+            }
+          }
+        },
+        "items": [
+          "t1",
+          "t2",
+          "t3",
+          "t4",
+          "t5"
+        ],
+        "buckets": {
+          "t1": null,
+          "t2": null,
+          "t3": null,
+          "t4": null,
+          "t5": null
+        },
+        "excluded": [],
+        "history": [],
+        "skippedPairs": []
+      },
+      "actions": [
+        {
+          "type": "recordComparison",
+          "a": "t1",
+          "b": "t2",
+          "choice": "tie"
+        },
+        {
+          "type": "recordComparison",
+          "a": "t1",
+          "b": "t3",
+          "choice": "tie"
+        },
+        {
+          "type": "recordComparison",
+          "a": "t1",
+          "b": "t4",
+          "choice": "tie"
+        },
+        {
+          "type": "recordComparison",
+          "a": "t2",
+          "b": "t3",
+          "choice": "tie"
+        },
+        {
+          "type": "recordComparison",
+          "a": "t2",
+          "b": "t4",
+          "choice": "tie"
+        },
+        {
+          "type": "recordComparison",
+          "a": "t2",
+          "b": "t5",
+          "choice": "tie"
+        },
+        {
+          "type": "recordComparison",
+          "a": "t3",
+          "b": "t4",
+          "choice": "tie"
+        },
+        {
+          "type": "recordComparison",
+          "a": "t3",
+          "b": "t5",
+          "choice": "tie"
+        },
+        {
+          "type": "recordComparison",
+          "a": "t4",
+          "b": "t5",
+          "choice": "tie"
+        },
+        {
+          "type": "skipPair",
+          "a": "t1",
+          "b": "t5"
+        }
+      ],
+      "expected": {
+        "ranking": [
+          {
+            "id": "t1",
+            "rank": 1,
+            "mu": 25,
+            "sigma": 7.400048555604691,
+            "ciLow": 10.495904831014805,
+            "ciHigh": 39.504095168985195,
+            "comparisons": 3,
+            "bucket": null
+          },
+          {
+            "id": "t2",
+            "rank": 2,
+            "mu": 25,
+            "sigma": 7.121177572071872,
+            "ciLow": 11.04249195873913,
+            "ciHigh": 38.957508041260866,
+            "comparisons": 4,
+            "bucket": null
+          },
+          {
+            "id": "t3",
+            "rank": 3,
+            "mu": 25,
+            "sigma": 7.093019034012424,
+            "ciLow": 11.09768269333565,
+            "ciHigh": 38.90231730666435,
+            "comparisons": 4,
+            "bucket": null
+          },
+          {
+            "id": "t4",
+            "rank": 4,
+            "mu": 25,
+            "sigma": 7.067030677356565,
+            "ciLow": 11.148619872381133,
+            "ciHigh": 38.85138012761887,
+            "comparisons": 4,
+            "bucket": null
+          },
+          {
+            "id": "t5",
+            "rank": 5,
+            "mu": 25,
+            "sigma": 7.313660851379638,
+            "ciLow": 10.66522473129591,
+            "ciHigh": 39.33477526870409,
+            "comparisons": 3,
+            "bucket": null
+          }
+        ],
+        "convergence": {
+          "progress": 1,
+          "isConverged": true,
+          "confidence": 0.5,
+          "estimatedRemaining": 0,
+          "resolvedAdjacentPairs": 4,
+          "totalAdjacentPairs": 4
+        },
+        "nextPair": null,
+        "tierGroups": [
+          [
+            {
+              "label": "S",
+              "itemIds": [
+                "t1",
+                "t2"
+              ],
+              "minMu": 25,
+              "maxMu": 25
+            },
+            {
+              "label": "A",
+              "itemIds": [
+                "t3",
+                "t4"
+              ],
+              "minMu": 25,
+              "maxMu": 25
+            },
+            {
+              "label": "B",
+              "itemIds": [
+                "t5"
+              ],
+              "minMu": 25,
+              "maxMu": 25
+            }
+          ]
+        ]
+      },
+      "tierRequests": [
+        {
+          "labels": [
+            "S",
+            "A",
+            "B"
+          ],
+          "options": {
+            "strategy": "quantile"
+          }
+        }
+      ]
+    },
+    {
+      "name": "elo-excluded-custom-choice",
+      "description": "Elo rating model, custom choice weight, bucket assignment, exclusion, temporary add/remove, a permanent add, and a skip.",
+      "initial": {
+        "version": 1,
+        "seed": 505,
+        "config": {
+          "rating": {
+            "model": "elo",
+            "mode": "online",
+            "initialMu": 25,
+            "initialSigma": 8.333333333333334,
+            "beta": 4.166666666666667,
+            "minSigma": 0.5,
+            "sigmaDecay": 1,
+            "kFactor": 4,
+            "eloScale": 25,
+            "batchIterations": 8
+          },
+          "bucketing": {
+            "mode": "soft",
+            "bucketOrder": [
+              "Hot",
+              "Cold"
+            ],
+            "bucketSpacing": 1.5,
+            "bucketSigma": 7.083333333333334
+          },
+          "matchmaking": {
+            "closenessWeight": 1,
+            "uncertaintyWeight": 0.75,
+            "unplayedBonus": 2.5,
+            "focusTopK": null,
+            "focusBoundaryWindow": 2,
+            "focusMultiplier": 1.35,
+            "cooldownWindow": 2,
+            "cooldownPenalty": 2.5,
+            "repeatPenalty": 2.5,
+            "tiePenalty": 8,
+            "skipPenalty": 5,
+            "maxPairRepeats": 2,
+            "candidateNeighborCount": 16,
+            "randomSampleSize": 16
+          },
+          "convergence": {
+            "separationThreshold": 0.75,
+            "targetConfidence": 0.8,
+            "minComparisonsPerItem": 2
+          },
+          "choices": {
+            "a_lot": {
+              "scoreA": 1,
+              "weight": 1.8
+            },
+            "a_slight": {
+              "scoreA": 1,
+              "weight": 0.7
+            },
+            "tie": {
+              "scoreA": 0.5,
+              "weight": 0.8
+            },
+            "b_slight": {
+              "scoreA": 0,
+              "weight": 0.7
+            },
+            "b_lot": {
+              "scoreA": 0,
+              "weight": 1.8
+            },
+            "smash": {
+              "scoreA": 0.9,
+              "weight": 1.5
+            }
+          }
+        },
+        "items": [
+          "e1",
+          "e2",
+          "e3",
+          "e4"
+        ],
+        "buckets": {
+          "e1": "Hot",
+          "e2": "Hot",
+          "e3": "Cold",
+          "e4": null
+        },
+        "excluded": [],
+        "history": [],
+        "skippedPairs": []
+      },
+      "actions": [
+        {
+          "type": "recordComparison",
+          "a": "e1",
+          "b": "e2",
+          "choice": "smash"
+        },
+        {
+          "type": "recordComparison",
+          "a": "e2",
+          "b": "e3",
+          "choice": "b_slight"
+        },
+        {
+          "type": "assignBucket",
+          "id": "e4",
+          "bucket": "Hot"
+        },
+        {
+          "type": "excludeItem",
+          "id": "e3"
+        },
+        {
+          "type": "addItem",
+          "id": "temp",
+          "bucket": null
+        },
+        {
+          "type": "removeItem",
+          "id": "temp"
+        },
+        {
+          "type": "addItem",
+          "id": "e5",
+          "bucket": "Cold"
+        },
+        {
+          "type": "recordComparison",
+          "a": "e1",
+          "b": "e5",
+          "choice": "a_lot"
+        },
+        {
+          "type": "skipPair",
+          "a": "e2",
+          "b": "e5"
+        }
+      ],
+      "expected": {
+        "ranking": [
+          {
+            "id": "e1",
+            "rank": 1,
+            "mu": 36.20786741365135,
+            "sigma": 4.811252243246882,
+            "ciLow": 26.777813016887464,
+            "ciHigh": 45.637921810415236,
+            "comparisons": 2,
+            "bucket": "Hot"
+          },
+          {
+            "id": "e4",
+            "rank": 2,
+            "mu": 31.25,
+            "sigma": 7.083333333333334,
+            "ciLow": 17.366666666666667,
+            "ciHigh": 45.13333333333333,
+            "comparisons": 0,
+            "bucket": "Hot"
+          },
+          {
+            "id": "e2",
+            "rank": 3,
+            "mu": 27.170984696741264,
+            "sigma": 4.811252243246882,
+            "ciLow": 17.74093029997738,
+            "ciHigh": 36.60103909350515,
+            "comparisons": 2,
+            "bucket": "Hot"
+          },
+          {
+            "id": "e5",
+            "rank": 4,
+            "mu": 16.19213258634865,
+            "sigma": 5.892556509887896,
+            "ciLow": 4.642721826968373,
+            "ciHigh": 27.741543345728925,
+            "comparisons": 1,
+            "bucket": "Cold"
+          }
+        ],
+        "convergence": {
+          "progress": 0.3333333333333333,
+          "isConverged": false,
+          "confidence": 0.5660580572688679,
+          "estimatedRemaining": 14,
+          "resolvedAdjacentPairs": 1,
+          "totalAdjacentPairs": 3
+        },
+        "nextPair": {
+          "a": "e2",
+          "b": "e4"
+        },
+        "tierGroups": [
+          [
+            {
+              "label": "Hot",
+              "itemIds": [
+                "e1",
+                "e4",
+                "e2"
+              ],
+              "minMu": 27.170984696741264,
+              "maxMu": 36.20786741365135
+            },
+            {
+              "label": "Cold",
+              "itemIds": [
+                "e5"
+              ],
+              "minMu": 16.19213258634865,
+              "maxMu": 16.19213258634865
+            }
+          ]
+        ]
+      },
+      "tierRequests": [
+        {
+          "labels": [
+            "Gold",
+            "Silver"
+          ],
+          "options": {
+            "strategy": "bucket"
+          }
+        }
+      ]
+    }
+  ]
+}
