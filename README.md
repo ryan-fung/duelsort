@@ -1,6 +1,6 @@
 # Duelsort
 
-[![CI](https://github.com/ryan-fung/tierwise/actions/workflows/ci.yml/badge.svg)](https://github.com/ryan-fung/tierwise/actions/workflows/ci.yml)
+[![CI](https://github.com/ryan-fung/duelsort/actions/workflows/ci.yml/badge.svg)](https://github.com/ryan-fung/duelsort/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Node.js >= 22](https://img.shields.io/badge/node-%3E%3D22-339933?logo=nodejs&logoColor=white)](https://nodejs.org/)
 [![Zero runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-0-brightgreen)](package.json)
