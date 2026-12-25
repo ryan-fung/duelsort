@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { ComparisonEvent, EngineState, Matchmaker, SessionSnapshot } from "../src/index.js";
+import type {
+  ComparisonEvent,
+  EngineState,
+  Matchmaker,
+  Rating,
+  RatingModel,
+  SessionSnapshot,
+} from "../src/index.js";
 import {
   createActiveMatchmaker,
   estimateConvergence,
@@ -628,6 +635,39 @@ describe("resilience and pure-core parity", () => {
     };
     const customSession = new RankingSession({ items: ["a", "b", "c"], matchmaker: custom });
     expect(customSession.nextPair()).toEqual({ a: "c", b: "a" });
+
+    const customModel: RatingModel = {
+      initialRating: (mu = 25, sigma = 5): Rating => ({
+        mu,
+        sigma,
+        comparisons: 0,
+        wins: 0,
+        losses: 0,
+        ties: 0,
+      }),
+      update: (a, b, scoreA, weight): [Rating, Rating] => {
+        const delta = weight * (scoreA - 0.5);
+        return [
+          { ...a, mu: a.mu + delta, comparisons: a.comparisons + 1 },
+          { ...b, mu: b.mu - delta, comparisons: b.comparisons + 1 },
+        ];
+      },
+      winProbability: (a, b) => 1 / (1 + Math.exp(-(a.mu - b.mu) / 5)),
+    };
+    const customModelSession = new RankingSession({
+      items: ["a", "b"],
+      ratingModel: customModel,
+    });
+    expect(customModelSession.getState().ratingModel).toBe(customModel);
+    customModelSession.recordComparison("a", "b", "a_slight");
+    expect(customModelSession.getRanking()[0]?.mu).toBeGreaterThan(25);
+    expectValidationError(
+      () =>
+        new RankingSession({
+          items: ["a"],
+          ratingModel: {} as unknown as RatingModel,
+        }),
+    );
   });
 
   it("returns tiers through the session and validates labels", () => {

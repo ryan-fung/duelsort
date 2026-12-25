@@ -7,6 +7,7 @@
       "!coverage",
       "!node_modules",
       "!HANDOFF.md",
+      "!README.md",
       "!package-lock.json",
       "!conformance"
     ]

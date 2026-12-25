@@ -416,12 +416,14 @@ function deepFreeze<T>(value: T): T {
 export const defaultConfig: RankingConfig = deepFreeze(cloneConfig(DEFAULT_CONFIG));
 
 const QUICK_ALBUM_OVERRIDES: DeepPartial<RankingConfig> = {
-  rating: { sigmaDecay: 1.5 },
+  rating: { beta: 0.75, sigmaDecay: 1.5 },
   bucketing: { bucketSigma: 6.5 },
   matchmaking: {
-    focusTopK: 10,
-    focusBoundaryWindow: 1,
-    focusMultiplier: 1.25,
+    closenessWeight: 5,
+    repeatPenalty: 0.15,
+    cooldownPenalty: 0.3,
+    maxPairRepeats: 40,
+    focusTopK: null,
   },
   convergence: {
     separationThreshold: 0.8,

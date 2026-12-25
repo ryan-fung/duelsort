@@ -46,6 +46,7 @@
     "format": "biome format --write .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "conformance:generate": "tsx scripts/generate-conformance.ts",
     "demo": "tsx examples/cli-demo.ts",
     "prepublishOnly": "npm run build"
   },

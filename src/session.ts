@@ -6,6 +6,7 @@ import { ValidationError } from "./errors.js";
 import { ActiveMatchmaker } from "./matchmaking/active.js";
 import type { EngineState, Matchmaker } from "./matchmaking/types.js";
 import { canonicalPair, compareIds, pairKey } from "./pairs.js";
+import type { RatingModel } from "./rating/index.js";
 import { createRatingModel } from "./rating/index.js";
 import { assignTiers } from "./tiering/assign-tiers.js";
 import type {
@@ -33,6 +34,8 @@ export interface RankingSessionOptions {
   matchmaker?: Matchmaker;
   /** Optional custom convergence estimator (runtime only; not serialized). */
   convergenceEstimator?: ConvergenceEstimator;
+  /** Optional custom rating model (runtime only; not serialized). */
+  ratingModel?: RatingModel;
 }
 
 const SNAPSHOT_KEYS = [
@@ -173,6 +176,7 @@ export class RankingSession {
   private _skippedPairs: [ItemId, ItemId][];
   private readonly _matchmaker: Matchmaker;
   private readonly _convergence: ConvergenceEstimator;
+  private readonly _ratingModel: RatingModel | undefined;
 
   constructor(options: RankingSessionOptions = {}) {
     this._seed = assertSeed(options.seed ?? 1, "seed");
@@ -260,13 +264,24 @@ export class RankingSession {
     ) {
       throw new ValidationError("convergenceEstimator must implement estimate(state)");
     }
+    if (
+      options.ratingModel !== undefined &&
+      (typeof options.ratingModel.initialRating !== "function" ||
+        typeof options.ratingModel.update !== "function" ||
+        typeof options.ratingModel.winProbability !== "function")
+    ) {
+      throw new ValidationError(
+        "ratingModel must implement initialRating, update, and winProbability",
+      );
+    }
     this._matchmaker = options.matchmaker ?? new ActiveMatchmaker();
     this._convergence = options.convergenceEstimator ?? new SeparationConvergenceEstimator();
+    this._ratingModel = options.ratingModel;
   }
 
   /** Derived pure-engine state for custom matchmakers or estimators. */
   getState(): EngineState {
-    const model = createRatingModel(this._config.rating);
+    const model = this._ratingModel ?? createRatingModel(this._config.rating);
     const priors = seedBucketPriors(this._items, this._buckets, this._config);
     const initialRatings = Object.create(null) as Record<ItemId, Rating>;
     for (const item of this._items) {
