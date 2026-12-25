@@ -1,7 +1,7 @@
-Tierwise
+Duelsort
 Copyright 2026 Ryan Fung
 
-This product includes software developed as the Tierwise project
+This product includes software developed as the Duelsort project
 (https://github.com/ryan-fung/tierwise).
 
 Licensed under the Apache License, Version 2.0 (the "License");
@@ -16,5 +16,5 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 
-Downstream distributions that include or derive from Tierwise must retain
+Downstream distributions that include or derive from Duelsort must retain
 this NOTICE file and the copyright and attribution notices above.

@@ -90,7 +90,7 @@ async function main(): Promise<void> {
   let finishedEarly = false;
 
   try {
-    console.log("Tierwise CLI demo — rank 12 films in three stages\n");
+    console.log("Duelsort CLI demo — rank 12 films in three stages\n");
     console.log("Stage 1 · Quick Bucket");
     console.log("Give each item a rough starting bucket, or press Enter to leave it unassigned.\n");
 

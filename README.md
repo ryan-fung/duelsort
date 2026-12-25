@@ -1,11 +1,11 @@
-# Tierwise
+# Duelsort
 
 [![CI](https://github.com/ryan-fung/tierwise/actions/workflows/ci.yml/badge.svg)](https://github.com/ryan-fung/tierwise/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Node.js >= 20](https://img.shields.io/badge/node-%3E%3D20-339933?logo=nodejs&logoColor=white)](https://nodejs.org/)
 [![Zero runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-0-brightgreen)](package.json)
 
-**Tierwise is a zero-dependency, strictly typed TypeScript ranking engine that turns quick buckets and a handful of graded pairwise choices into a defensible ranked list and auto-generated tiers — for any domain.**
+**Duelsort is a zero-dependency, strictly typed TypeScript ranking engine that turns quick buckets and a handful of graded pairwise choices into a defensible ranked list and auto-generated tiers — for any domain.**
 
 It knows nothing about songs, players, films, or UI. Every item is an opaque `ItemId` string, every state object is plain JSON, and every random decision comes from a seeded Mulberry32 PRNG. That makes it equally at home in a web app, a CLI, a Redux store, or a future Swift, Python, or Rust port.
 
@@ -26,7 +26,7 @@ It knows nothing about songs, players, films, or UI. Every item is an opaque `It
                  └──────────────────────┘
 ```
 
-## Why Tierwise
+## Why Duelsort
 
 - **Event-sourced and deterministic.** Ratings are derived by replaying bucket priors and comparison history. Undo, mid-session config re-tuning, and snapshot restore need no hidden caches.
 - **Graded, not just binary.** The five built-in choices encode both direction and intensity; custom choices are supported through config.
@@ -39,7 +39,7 @@ It knows nothing about songs, players, films, or UI. Every item is an opaque `It
 ## Installation
 
 ```bash
-npm install tierwise
+npm install duelsort
 ```
 
 Requires Node.js 20 or newer. The published package has **zero runtime dependencies** and ships ESM plus `.d.ts` declarations.
@@ -47,7 +47,7 @@ Requires Node.js 20 or newer. The published package has **zero runtime dependenc
 ## Quickstart
 
 ```ts
-import { presets, RankingSession } from "tierwise";
+import { presets, RankingSession } from "duelsort";
 
 const session = new RankingSession({
   seed: 42,
@@ -192,7 +192,7 @@ Unknown item IDs, self-comparisons, unknown choices, unknown buckets, and corrup
 ### Persistence
 
 ```ts
-import { RankingSession, ValidationError } from "tierwise";
+import { RankingSession, ValidationError } from "duelsort";
 
 const json = JSON.stringify(session.serialize());
 const restored = RankingSession.deserialize(JSON.parse(json));
@@ -240,7 +240,7 @@ Empty tiers are returned with `minMu: null`, `maxMu: null`. Duplicate/empty labe
 ### Batch-refined and Elo models
 
 ```ts
-import { cloneConfig, RankingSession, presets } from "tierwise";
+import { cloneConfig, RankingSession, presets } from "duelsort";
 
 const batchConfig = cloneConfig(presets.balanced);
 batchConfig.rating.mode = "batch-refined";
@@ -302,8 +302,8 @@ const config = resolveConfig({
 ### Custom `RatingModel`
 
 ```ts
-import { RankingSession } from "tierwise";
-import type { Rating, RatingModel } from "tierwise";
+import { RankingSession } from "duelsort";
+import type { Rating, RatingModel } from "duelsort";
 
 class MarginModel implements RatingModel {
   initialRating(mu = 25, sigma = 5): Rating {
@@ -335,8 +335,8 @@ Pass a model via the runtime `ratingModel` option, implement `initialRating`, `u
 ### Custom `Matchmaker`
 
 ```ts
-import type { EngineState, Matchmaker, PairSelection } from "tierwise";
-import { RankingSession } from "tierwise";
+import type { EngineState, Matchmaker, PairSelection } from "duelsort";
+import { RankingSession } from "duelsort";
 
 const leftToRight: Matchmaker = {
   selectNextPair(state: EngineState): PairSelection | null {
@@ -392,4 +392,4 @@ The repository follows Conventional Commits and develops milestones on feature b
 
 Licensed under the **Apache License, Version 2.0**. See [`LICENSE`](LICENSE) for the full license text, including the express patent grant.
 
-Tierwise is copyright 2026 Ryan Fung. Downstream distributions that include or derive from Tierwise must retain the [`NOTICE`](NOTICE) file and its attribution/copyright notices, as required by Apache-2.0. The license permits personal, open-source, and commercial use.
+Duelsort is copyright 2026 Ryan Fung. Downstream distributions that include or derive from Duelsort must retain the [`NOTICE`](NOTICE) file and its attribution/copyright notices, as required by Apache-2.0. The license permits personal, open-source, and commercial use.
