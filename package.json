@@ -1,0 +1,59 @@
+{
+  "name": "tierwise",
+  "version": "0.1.0",
+  "description": "Zero-dependency, deterministic Quick-Bucket + graded pairwise ranking engine for any domain.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "author": "Ryan Fung",
+  "homepage": "https://github.com/ryan-fung/tierwise#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ryan-fung/tierwise.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ryan-fung/tierwise/issues"
+  },
+  "keywords": [
+    "ranking",
+    "tier-list",
+    "pairwise-comparison",
+    "bradley-terry",
+    "elo",
+    "matchmaking",
+    "typescript"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "NOTICE",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node scripts/verify-build.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "demo": "tsx examples/cli-demo.ts",
+    "prepublishOnly": "npm run build"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@types/node": "^22.20.8",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}
