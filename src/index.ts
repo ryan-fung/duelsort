@@ -4,6 +4,7 @@ export {
   BUILT_IN_CHOICES,
   cloneConfig,
   defaultConfig,
+  mergeConfig,
   presets,
   resolveConfig,
   validateConfig,
@@ -31,6 +32,9 @@ export {
   EloModel,
 } from "./rating/index.js";
 export { mulberry32, Rng } from "./rng.js";
+export type { RankingSessionOptions } from "./session.js";
+export { RankingSession } from "./session.js";
+export { assignTiers } from "./tiering/assign-tiers.js";
 export * from "./types.js";
 
 export const VERSION = "0.1.0";
