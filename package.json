@@ -1,10 +1,14 @@
 {
-  "name": "tierwise",
+  "name": "duelsort",
   "version": "0.1.0",
   "description": "Zero-dependency, deterministic Quick-Bucket + graded pairwise ranking engine for any domain.",
   "type": "module",
+  "sideEffects": false,
   "license": "Apache-2.0",
   "author": "Ryan Fung",
+  "publishConfig": {
+    "access": "public"
+  },
   "homepage": "https://github.com/ryan-fung/tierwise#readme",
   "repository": {
     "type": "git",
@@ -48,7 +52,7 @@
     "test:watch": "vitest",
     "conformance:generate": "tsx scripts/generate-conformance.ts",
     "demo": "tsx examples/cli-demo.ts",
-    "prepublishOnly": "npm run build"
+    "prepare": "npm run build"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.12",
