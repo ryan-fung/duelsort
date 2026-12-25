@@ -1,6 +1,6 @@
 {
   "name": "duelsort",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Zero-dependency, deterministic Quick-Bucket + graded pairwise ranking engine for any domain.",
   "type": "module",
   "sideEffects": false,
@@ -9,13 +9,13 @@
   "publishConfig": {
     "access": "public"
   },
-  "homepage": "https://github.com/ryan-fung/tierwise#readme",
+  "homepage": "https://github.com/ryan-fung/duelsort#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ryan-fung/tierwise.git"
+    "url": "git+https://github.com/ryan-fung/duelsort.git"
   },
   "bugs": {
-    "url": "https://github.com/ryan-fung/tierwise/issues"
+    "url": "https://github.com/ryan-fung/duelsort/issues"
   },
   "keywords": [
     "ranking",
@@ -27,8 +27,9 @@
     "typescript"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
+  "packageManager": "npm@12.2.3",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {

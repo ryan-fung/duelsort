@@ -1,8 +1,8 @@
 # Duelsort
 
-[![CI](https://github.com/ryan-fung/tierwise/actions/workflows/ci.yml/badge.svg)](https://github.com/ryan-fung/tierwise/actions/workflows/ci.yml)
+[![CI](https://github.com/ryan-fung/duelsort/actions/workflows/ci.yml/badge.svg)](https://github.com/ryan-fung/duelsort/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![Node.js >= 20](https://img.shields.io/badge/node-%3E%3D20-339933?logo=nodejs&logoColor=white)](https://nodejs.org/)
+[![Node.js >= 22](https://img.shields.io/badge/node-%3E%3D22-339933?logo=nodejs&logoColor=white)](https://nodejs.org/)
 [![Zero runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-0-brightgreen)](package.json)
 
 **Duelsort is a zero-dependency, strictly typed TypeScript ranking engine that turns quick buckets and a handful of graded pairwise choices into a defensible ranked list and auto-generated tiers — for any domain.**
@@ -42,7 +42,7 @@ It knows nothing about songs, players, films, or UI. Every item is an opaque `It
 npm install duelsort
 ```
 
-Requires Node.js 20 or newer. The published package has **zero runtime dependencies** and ships ESM plus `.d.ts` declarations.
+Requires Node.js 22 or newer (tested on Node 22, 24, and 26). The published package has **zero runtime dependencies** and ships ESM plus `.d.ts` declarations.
 
 ## Quickstart
 
@@ -384,7 +384,9 @@ npm run build                # ESM + declarations + zero-runtime-dependency veri
 npm run conformance:generate # rebuild conformance/vectors.json from the engine
 ```
 
-CI runs on Node.js 20 and 22 for every pull request and every push to `main`: `npm ci`, lint/format, strict typecheck, full tests including conformance vectors and the fast seeded sanity check, and build verification. The build script asserts that `package.json` declares no runtime `dependencies` and that ESM and declaration artifacts exist.
+CI runs on Node.js 22, 24, and 26 for every pull request and every push to `main`: `npm ci`, lint/format, strict typecheck, full tests including conformance vectors and the fast seeded sanity check, and build verification. The build script asserts that `package.json` declares no runtime `dependencies` and that ESM and declaration artifacts exist.
+
+For local development, [`.nvmrc`](.nvmrc) pins Node `26.15.1` and `packageManager` pins npm `12.2.3`. If you use `fnm`, run `fnm use` before `npm ci`.
 
 The repository follows Conventional Commits and develops milestones on feature branches with pull requests; `main` is kept releasable.
 
