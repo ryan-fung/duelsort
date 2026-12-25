@@ -1,0 +1,59 @@
+name: Bug report
+description: Report a problem with Duelsort.
+title: "bug: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a problem. Do not include npm tokens, passwords, or security vulnerabilities in this issue.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: Describe the problem and what you expected to happen.
+      placeholder: I called nextPair() and expected a pair, but it returned null.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Provide the smallest code sample or list of steps that shows the problem.
+      render: ts
+      placeholder: |
+        import { RankingSession } from "duelsort";
+
+        const session = new RankingSession({ items: ["a", "b"] });
+        console.log(session.nextPair());
+    validations:
+      required: true
+  - type: input
+    id: duelsort-version
+    attributes:
+      label: Duelsort version
+      placeholder: 0.2.0
+    validations:
+      required: true
+  - type: input
+    id: node-version
+    attributes:
+      label: Node.js version
+      placeholder: 26.15.1
+    validations:
+      required: true
+  - type: input
+    id: operating-system
+    attributes:
+      label: Operating system
+      placeholder: macOS 27, Ubuntu 24.04, or Windows 11
+    validations:
+      required: false
+  - type: textarea
+    id: additional-context
+    attributes:
+      label: Additional context
+      description: Add logs, screenshots, or related details.
+    validations:
+      required: false

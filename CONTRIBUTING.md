@@ -103,6 +103,18 @@ scripts/                  Conformance generator and build verification
 .github/workflows/ci.yml  Continuous integration workflow
 ```
 
+## Report an issue
+
+Use GitHub issues to report a bug or suggest a feature.
+
+1. Search existing issues first so you do not open a duplicate.
+2. Choose the **Bug report** or **Feature request** template.
+3. Include the Duelsort version, Node.js version, operating system, and the smallest code sample that shows the problem.
+4. Describe the result you expected and the result you received.
+5. For a larger change, open a feature request before you write code so the approach can be agreed first.
+
+Do not include npm tokens, passwords, private data, or security vulnerabilities in a public issue. For a security concern, contact the maintainer privately through GitHub.
+
 ## Make a change
 
 ### 1. Start from an up-to-date main branch
@@ -220,18 +232,24 @@ Keep each commit small and atomic. Do not commit `node_modules/`, `dist/`, logs,
    git push -u origin feat/short-description
    ```
 
-2. Open a pull request against `main`. Include:
+2. Open a pull request against `main` and follow the pull request template. Include:
    - A short summary of the change.
    - The reason for the change.
    - Any design decisions or tradeoffs.
    - The verification commands you ran.
    - The linked issue, if one exists.
 
+   The code owner in `.github/CODEOWNERS` is requested for review automatically.
+
 3. Wait for GitHub Actions to pass all three jobs: Node.js 22, 24, and 26. Each job runs `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build`.
 
 4. Fix failures before you ask for review. Do not merge a pull request with failing checks.
 
-5. After approval, squash and merge the pull request. Delete the branch after merge if it is no longer needed.
+5. Resolve all review conversations.
+
+6. After approval and passing checks, squash and merge the pull request. Delete the branch after merge if it is no longer needed.
+
+`main` is protected. A pull request needs one approving review, all required CI checks must pass, conversations must be resolved, and the history must be linear. Squash merge is the only enabled merge method. Repository administrators can bypass review requirements when maintaining the project alone, but they still open a pull request and wait for CI.
 
 Do not commit directly to `main`. This keeps `main` releasable at all times.
 

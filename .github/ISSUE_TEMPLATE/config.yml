@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Read the Duelsort documentation
+    url: https://github.com/ryan-fung/duelsort#readme
+    about: Check installation, usage, presets, and configuration before you open an issue.
+  - name: Read the contribution guide
+    url: https://github.com/ryan-fung/duelsort/blob/main/CONTRIBUTING.md
+    about: Learn how to set up the project, run checks, and open a pull request.
