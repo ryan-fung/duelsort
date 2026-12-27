@@ -1,6 +1,6 @@
 {
   "name": "duelsort",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Zero-dependency, deterministic Quick-Bucket + graded pairwise ranking engine for any domain.",
   "type": "module",
   "sideEffects": false,
