@@ -13,9 +13,19 @@ import type {
 import type { ConvergenceEstimator } from "./types.js";
 
 const UNCONVERGED_CONFIDENCE_CAP = 0.99;
+const CONFIDENCE_STEP = 0.05;
+const CEIL_EPSILON = 1e-9;
 
 function clamp01(value: number): number {
   return Math.min(1, Math.max(0, value));
+}
+
+/**
+ * Round up a confidence gap to whole 0.05 steps without double-counting
+ * values such as 0.3 / 0.05 that evaluate slightly above an integer.
+ */
+function ceilConfidenceSteps(value: number): number {
+  return Math.ceil(value / CONFIDENCE_STEP - CEIL_EPSILON);
 }
 
 function normalizeConfidence(
@@ -133,7 +143,7 @@ export class SeparationConvergenceEstimator implements ConvergenceEstimator {
         resolvedAdjacentPairs += 1;
       } else {
         const gapToTarget = Math.max(0.01, config.convergence.targetConfidence - probability);
-        unresolvedQuestions += Math.max(1, Math.ceil(gapToTarget / 0.05));
+        unresolvedQuestions += Math.max(1, ceilConfidenceSteps(gapToTarget));
       }
     }
 
@@ -336,7 +346,7 @@ export function estimateComparisons(
   const unresolvedPerPair =
     0.5 >= separationThreshold
       ? 0
-      : Math.max(1, Math.ceil(Math.max(0.01, targetConfidence - 0.5) / 0.05));
+      : Math.max(1, ceilConfidenceSteps(Math.max(0.01, targetConfidence - 0.5)));
   const unresolvedQuestions = (itemCount - 1) * unresolvedPerPair;
   if (unresolvedQuestions === 0 && minComparisonsPerItem === 0) {
     return 0;

@@ -385,4 +385,40 @@ describe("estimateComparisons", () => {
     expect(() => estimateComparisons(2.5)).toThrow(ValidationError);
     expect(() => estimateComparisons(Number.NaN)).toThrow(ValidationError);
   });
+
+  it("rounds confidence steps robustly against floating-point error", () => {
+    expect(estimateComparisons(30, presets.balanced)).toBe(204);
+    expect(estimateComparisons(30)).toBe(204);
+    expect(estimateComparisons(30, presets.strictTierList)).toBe(204);
+    expect(estimateComparisons(30, presets.quickAlbum)).toBe(233);
+    expect(estimateComparisons(30, presets.largePlaylist)).toBe(189);
+
+    const cases: [number, number][] = [
+      [0.55, 1],
+      [0.6, 2],
+      [0.65, 3],
+      [0.7, 4],
+      [0.75, 5],
+      [0.8, 6],
+      [0.85, 7],
+      [0.9, 8],
+      [0.95, 9],
+      [1, 10],
+    ];
+    for (const [targetConfidence, steps] of cases) {
+      expect(
+        estimateComparisons(3, {
+          convergence: {
+            separationThreshold: 0.51,
+            targetConfidence,
+            minComparisonsPerItem: 0,
+          },
+        }),
+      ).toBe(2 * steps);
+    }
+
+    const items = Array.from({ length: 30 }, (_, index) => `player-${index}`);
+    const session = new RankingSession({ items, config: presets.balanced });
+    expect(session.getConvergence().estimatedRemaining).toBe(204);
+  });
 });
