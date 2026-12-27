@@ -9,11 +9,87 @@ function bucketOf(state: EngineState, id: ItemId): string | null {
   return state.buckets[id] ?? null;
 }
 
-function deriveCallSeed(state: EngineState): number {
-  let hash = (state.seed >>> 0) ^ 0x9e3779b9;
+function hashString(hash: number, value: string): number {
+  let result = hash >>> 0;
+  for (let index = 0; index < value.length; index += 1) {
+    result = Math.imul(result ^ value.charCodeAt(index), 0x01000193) >>> 0;
+  }
+  return result;
+}
+
+function deriveSeed(state: EngineState, salt: number): number {
+  let hash = ((state.seed >>> 0) ^ salt) >>> 0;
   hash = Math.imul(hash ^ (state.history.length + 0x85ebca6b), 0xc2b2ae35) >>> 0;
   hash = Math.imul(hash ^ (state.skippedPairs.length + 0x27d4eb2f), 0x165667b1) >>> 0;
+  for (const event of state.history) {
+    hash = hashString(hash, event.a);
+    hash = hashString(hash, event.b);
+    hash = hashString(hash, event.choice);
+  }
+  for (const [first, second] of state.skippedPairs) {
+    hash = hashString(hash, first);
+    hash = hashString(hash, second);
+  }
   return hash >>> 0;
+}
+
+function deriveCallSeed(state: EngineState): number {
+  return deriveSeed(state, 0x9e3779b9);
+}
+
+function deriveTieSeed(state: EngineState): number {
+  return deriveSeed(state, 0x7f4a7c0d);
+}
+
+type PairPriority = readonly [number, number];
+
+function initialOrderIndex(state: EngineState): ReadonlyMap<ItemId, number> | null {
+  const order = state.initialOrder;
+  if (order === undefined || order.length === 0) {
+    return null;
+  }
+  const index = new Map<ItemId, number>();
+  for (const [position, item] of order.entries()) {
+    index.set(item, position);
+  }
+  return index;
+}
+
+function compareItemOrder(
+  a: ItemId,
+  b: ItemId,
+  orderIndex: ReadonlyMap<ItemId, number> | null,
+): number {
+  if (orderIndex !== null) {
+    const orderA = orderIndex.get(a);
+    const orderB = orderIndex.get(b);
+    if (orderA !== undefined || orderB !== undefined) {
+      const rankA = orderA ?? Number.POSITIVE_INFINITY;
+      const rankB = orderB ?? Number.POSITIVE_INFINITY;
+      if (rankA !== rankB) {
+        return rankA - rankB;
+      }
+    }
+  }
+  return compareIds(a, b);
+}
+
+function pairPriorityFor(
+  orderIndex: ReadonlyMap<ItemId, number>,
+  orderLength: number,
+  a: ItemId,
+  b: ItemId,
+): PairPriority {
+  const rankA = orderIndex.get(a) ?? orderLength;
+  const rankB = orderIndex.get(b) ?? orderLength;
+  return rankA <= rankB ? [rankA, rankB] : [rankB, rankA];
+}
+
+function comparePairPriority(left: PairPriority, right: PairPriority): number {
+  if (left[0] !== right[0]) {
+    return left[0] - right[0];
+  }
+  return left[1] - right[1];
 }
 
 function shuffle<T>(values: T[], rng: Rng): void {
@@ -29,6 +105,7 @@ function focusSetFor(
   state: EngineState,
   active: readonly ItemId[],
   ratings: Readonly<Record<ItemId, Rating>>,
+  orderIndex: ReadonlyMap<ItemId, number> | null,
 ): ReadonlySet<ItemId> | null {
   const { focusTopK, focusBoundaryWindow } = state.config.matchmaking;
   if (focusTopK === null) {
@@ -61,7 +138,7 @@ function focusSetFor(
     if (muA !== muB) {
       return muB - muA;
     }
-    return compareIds(a, b);
+    return compareItemOrder(a, b, orderIndex);
   });
 
   const limit = focusTopK + focusBoundaryWindow;
@@ -74,6 +151,7 @@ function generateCandidates(
   state: EngineState,
   active: readonly ItemId[],
   ratings: Readonly<Record<ItemId, Rating>>,
+  orderIndex: ReadonlyMap<ItemId, number> | null,
 ): CandidatePair[] {
   const sortedActive = [...active].sort(compareIds);
 
@@ -115,7 +193,7 @@ function generateCandidates(
       if (muA !== muB) {
         return muA - muB;
       }
-      return compareIds(a, b);
+      return compareItemOrder(a, b, orderIndex);
     });
     sortedGroups.set(key, ids);
     for (const [index, id] of ids.entries()) {
@@ -161,7 +239,7 @@ function generateCandidates(
         if (comparisonsA !== comparisonsB) {
           return comparisonsA - comparisonsB;
         }
-        return compareIds(a, b);
+        return compareItemOrder(a, b, orderIndex);
       })
       .slice(0, cohortSize);
 
@@ -228,12 +306,17 @@ export class ActiveMatchmaker implements Matchmaker {
       }
     }
 
-    const focusSet = focusSetFor(state, active, state.ratings);
-    const candidates = generateCandidates(state, active, state.ratings);
+    const orderIndex = initialOrderIndex(state);
+    const initialOrderLength = state.initialOrder?.length ?? 0;
+    const focusSet = focusSetFor(state, active, state.ratings, orderIndex);
+    const candidates = generateCandidates(state, active, state.ratings, orderIndex);
     const uncertaintyScale = 2 * config.rating.initialSigma;
+    const tieRng = new Rng(deriveTieSeed(state));
 
     let best: PairSelection | null = null;
     let bestTotal = Number.NEGATIVE_INFINITY;
+    let bestPriority: PairPriority | null = null;
+    let tiedBestCount = 0;
 
     for (const [a, b] of candidates) {
       if (strict && bucketOf(state, a) !== bucketOf(state, b)) {
@@ -271,9 +354,10 @@ export class ActiveMatchmaker implements Matchmaker {
       const repeatPenalty = repeatCount === 0 ? 0 : -matchmaking.repeatPenalty * repeatCount;
       const total =
         (closeness + uncertainty + unplayed) * focusMultiplier + cooldownPenalty + repeatPenalty;
+      const priority =
+        orderIndex === null ? null : pairPriorityFor(orderIndex, initialOrderLength, a, b);
 
-      if (total > bestTotal) {
-        bestTotal = total;
+      const selectCandidate = (): void => {
         const reason: PairScoreBreakdown = {
           closeness,
           uncertainty,
@@ -284,6 +368,36 @@ export class ActiveMatchmaker implements Matchmaker {
           total,
         };
         best = { a, b, reason };
+      };
+
+      if (best === null || total > bestTotal) {
+        selectCandidate();
+        bestTotal = total;
+        bestPriority = priority;
+        tiedBestCount = 1;
+        continue;
+      }
+      if (total < bestTotal) {
+        continue;
+      }
+
+      let priorityOrder = 0;
+      if (priority !== null && bestPriority !== null) {
+        priorityOrder = comparePairPriority(priority, bestPriority);
+      }
+      if (priorityOrder < 0) {
+        selectCandidate();
+        bestPriority = priority;
+        tiedBestCount = 1;
+        continue;
+      }
+      if (priorityOrder > 0) {
+        continue;
+      }
+
+      tiedBestCount += 1;
+      if (tieRng.nextInt(tiedBestCount) === 0) {
+        selectCandidate();
       }
     }
 

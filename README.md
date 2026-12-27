@@ -141,7 +141,18 @@ Keep these rules in mind:
 - The default bucket order is `["S", "A", "B", "C", "D"]`, from highest to lowest.
 - If you use your own bucket names, set `config.bucketing.bucketOrder` to match. List the highest bucket first.
 - `null` means unassigned. Unassigned items use the neutral starting rating.
+- `initialOrder` is an optional item priority list from highest to lowest priority. It can list all items or a subset. Unknown item IDs and duplicate IDs throw `ValidationError`.
 - The same seed and the same recorded actions always produce the same result.
+- When candidate pairs have equal scores, the matchmaker breaks ties with seeded pseudo-randomness. Different seeds can produce different early pairs, and the default seed does not choose alphabetical pairs.
+
+To prioritize specific items early, pass `initialOrder`:
+
+```ts
+const session = new RankingSession({
+  items: ["item-1", "item-2", "item-3"],
+  initialOrder: ["item-3", "item-1"],
+});
+```
 
 ### 3. Ask for comparisons
 
@@ -279,7 +290,7 @@ const restored = RankingSession.deserialize(JSON.parse(savedText));
 
 The restored session returns the same ranking, convergence status, tiers, and next pair as the original session.
 
-A snapshot stores the seed, configuration, items, buckets, excluded items, comparison history, and skipped pairs. `deserialize()` checks the full structure and throws `ValidationError` when data is invalid.
+A snapshot stores the seed, configuration, items, buckets, excluded items, comparison history, skipped pairs, the optional `initialOrder` list, and the optional `actionLog` list. Snapshots without `initialOrder` still deserialize. `deserialize()` checks the full structure and throws `ValidationError` when data is invalid.
 
 For a simple save-and-resume flow, call `serialize()` after each answer and replace the saved snapshot.
 
@@ -319,6 +330,19 @@ In strict mode, unassigned items form their own group and appear after named buc
 Buckets only set starting ratings. In soft mode, a low-bucket item can move above a high-bucket item after enough wins.
 
 Bucket spacing is centered on the neutral starting rating. With three buckets, the middle bucket and unassigned items start at `initialMu`, while the top and bottom buckets sit one spacing step above and below it. Bucketed items also start with a slightly smaller `sigma` than unassigned items.
+
+### Matchmaking tie-breaks
+
+The active matchmaker scores each legal candidate pair with closeness, uncertainty, unplayed bonus, focus multiplier, cooldown penalty, and repeat penalty. It selects the pair with the highest score.
+
+When pairs tie for the highest score, Duelsort breaks the tie in two steps:
+
+1. If the session has an `initialOrder`, pairs that contain earlier items in that order come first.
+2. Remaining ties use deterministic seeded pseudo-randomness derived from the session seed, comparison history, and skipped pairs. Duelsort never calls `Math.random()`.
+
+The same seed and actions reproduce the same pair sequence. Different seeds produce different early pair sequences when scores tie. The default seed of `1` does not produce alphabetical pairs.
+
+`initialOrder` only prioritizes which comparisons appear early. It does not change `getRanking()`, and recorded comparisons determine the final item order.
 
 ### Built-in comparison choices
 
@@ -485,7 +509,8 @@ When you port Duelsort, keep these rules:
 
 - Sort ranks by `mu` from highest to lowest, then by item ID in lexicographic order. In strict mode, sort by bucket index first.
 - Order candidate pairs canonically by item ID.
-- For more than 200 active items, matchmaking uses a seeded random sample. The 32-bit seed mix is in [`src/matchmaking/active.ts`](src/matchmaking/active.ts). For 200 items or fewer, all pairs are evaluated without random sampling.
+- Break equal-score matchmaking ties by `initialOrder` position first, then with seeded pseudo-randomness derived from the seed, history, and skipped pairs. The 32-bit seed mix is in [`src/matchmaking/active.ts`](src/matchmaking/active.ts).
+- For 200 items or fewer, all pairs are evaluated and seeded randomness is used only for equal-score ties. For more than 200 active items, matchmaking also uses a seeded random sample.
 - Session event IDs use `cmp-(history.length + 1)` and skip any existing ID that collides.
 - Session comparisons do not add timestamps. Timestamps already stored in a snapshot are preserved.
 

@@ -130,6 +130,8 @@ export interface SessionSnapshot {
   excluded: ItemId[];
   history: ComparisonEvent[];
   skippedPairs: [ItemId, ItemId][];
+  /** Optional initial priority order; omitted when the session has no priority order. */
+  initialOrder?: ItemId[];
   actionLog?: SessionAction[];
 }
 

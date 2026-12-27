@@ -11,6 +11,8 @@ export interface EngineState {
   ratings: Readonly<Record<ItemId, Rating>>;
   history: readonly ComparisonEvent[];
   skippedPairs: readonly (readonly [ItemId, ItemId])[];
+  /** Optional item priority order used to schedule early comparisons. */
+  initialOrder?: readonly ItemId[];
   ratingModel: RatingModel;
 }
 

@@ -16,6 +16,7 @@ export interface StateOptions {
   excluded?: ItemId[];
   history?: ComparisonEvent[];
   skippedPairs?: [ItemId, ItemId][];
+  initialOrder?: ItemId[];
   ratingOverrides?: Record<ItemId, Partial<Rating>>;
 }
 
@@ -56,7 +57,7 @@ export function makeState(options: StateOptions): EngineState {
       ratings[item] = { ...existing, ...override };
     }
   }
-  return {
+  const state: EngineState = {
     seed: options.seed ?? 1,
     config,
     items: options.items,
@@ -67,6 +68,10 @@ export function makeState(options: StateOptions): EngineState {
     skippedPairs: options.skippedPairs ?? [],
     ratingModel: model,
   };
+  if (options.initialOrder !== undefined) {
+    state.initialOrder = options.initialOrder;
+  }
+  return state;
 }
 
 export function event(id: string, a: ItemId, b: ItemId, choice = "a_lot"): ComparisonEvent {
