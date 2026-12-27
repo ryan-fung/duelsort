@@ -106,6 +106,144 @@ describe("RankingSession basics", () => {
   });
 });
 
+describe("seeded tie-breaking and initial order", () => {
+  const players = ["alice", "bob", "carol", "dave", "erin", "frank", "grace", "heidi"];
+
+  function collectSequence(seed: number, steps = 8): { a: string; b: string }[] {
+    const session = new RankingSession({ seed, items: players });
+    const pairs: { a: string; b: string }[] = [];
+    for (let step = 0; step < steps; step += 1) {
+      const pair = session.nextPair();
+      if (pair === null) {
+        break;
+      }
+      pairs.push(pair);
+      session.recordComparison(pair.a, pair.b, "a_lot");
+    }
+    return pairs;
+  }
+
+  it("gives non-alphabetical initial pairs with the default seed", () => {
+    const session = new RankingSession({ items: players });
+    const first = session.nextPair();
+    expect(first).not.toBeNull();
+    expect(first).not.toEqual({ a: "alice", b: "bob" });
+    if (first !== null) {
+      expect([first.a, first.b].sort()).not.toEqual(["alice", "bob"]);
+    }
+  });
+
+  it("reproduces the same pair sequence for the same seed and actions", () => {
+    const first = collectSequence(42);
+    const second = collectSequence(42);
+    expect(first.length).toBeGreaterThan(1);
+    expect(second).toEqual(first);
+  });
+
+  it("produces different initial pair sequences for different seeds", () => {
+    const defaultSequence = collectSequence(1);
+    const otherSequence = collectSequence(2);
+    expect(otherSequence).not.toEqual(defaultSequence);
+  });
+
+  it("validates initialOrder values", () => {
+    expectValidationError(
+      () => new RankingSession({ items: ["a", "b"], initialOrder: ["a", "ghost"] }),
+    );
+    expectValidationError(
+      () => new RankingSession({ items: ["a", "b"], initialOrder: ["a", "a"] }),
+    );
+    expectValidationError(
+      () => new RankingSession({ items: ["a", "b"], initialOrder: [1] as unknown as string[] }),
+    );
+    expectValidationError(
+      () => new RankingSession({ items: ["a", "b"], initialOrder: "a" as unknown as string[] }),
+    );
+    expectValidationError(
+      () => new RankingSession({ items: ["a", "b"], initialOrder: null as unknown as string[] }),
+    );
+
+    const subset = new RankingSession({ items: ["a", "b", "c"], initialOrder: ["c"] });
+    expect(subset.serialize().initialOrder).toEqual(["c"]);
+    expect(subset.getState().initialOrder).toEqual(["c"]);
+    const empty = new RankingSession({ items: ["a", "b"], initialOrder: [] });
+    expect(empty.serialize().initialOrder).toBeUndefined();
+    expect(empty.getState().initialOrder).toEqual([]);
+  });
+
+  it("persists initialOrder in snapshots and accepts snapshots without it", () => {
+    const session = new RankingSession({
+      seed: 33,
+      items: players,
+      initialOrder: ["heidi", "alice"],
+    });
+    session.recordComparison("heidi", "alice", "a_slight");
+    const snapshot = session.serialize();
+    expect(snapshot.initialOrder).toEqual(["heidi", "alice"]);
+
+    const restored = RankingSession.deserialize(JSON.parse(JSON.stringify(snapshot)) as unknown);
+    expect(restored.serialize().initialOrder).toEqual(["heidi", "alice"]);
+    expect(restored.nextPair()).toEqual(session.nextPair());
+    expect(JSON.stringify(restored.serialize())).toBe(JSON.stringify(snapshot));
+
+    const legacy = cloneSnapshot(snapshot);
+    delete legacy.initialOrder;
+    const fromLegacy = RankingSession.deserialize(legacy);
+    expect(fromLegacy.serialize().initialOrder).toBeUndefined();
+    expect(fromLegacy.nextPair()).not.toBeNull();
+
+    const corruptUnknown = cloneSnapshot(snapshot);
+    corruptUnknown.initialOrder = ["ghost"];
+    expectValidationError(() => RankingSession.deserialize(corruptUnknown));
+    const corruptDuplicate = cloneSnapshot(snapshot);
+    corruptDuplicate.initialOrder = ["alice", "alice"];
+    expectValidationError(() => RankingSession.deserialize(corruptDuplicate));
+    const corruptType = cloneSnapshot(snapshot);
+    corruptType.initialOrder = "alice";
+    expectValidationError(() => RankingSession.deserialize(corruptType));
+  });
+
+  it("prioritizes initialOrder with focusTopK without locking the ranking", () => {
+    const config = {
+      matchmaking: {
+        focusTopK: 2,
+        focusBoundaryWindow: 0,
+        focusMultiplier: 10,
+      },
+    };
+    const session = new RankingSession({
+      items: ["alpha", "beta", "gamma", "delta"],
+      initialOrder: ["delta", "gamma"],
+      config,
+    });
+    const first = session.nextPair();
+    expect(first).toEqual({ a: "delta", b: "gamma" });
+    expect(session.getRanking().map((row) => row.id)).toEqual(["alpha", "beta", "delta", "gamma"]);
+
+    session.recordComparison("delta", "gamma", "b_lot");
+    expect(session.getRanking()[0]?.id).toBe("gamma");
+
+    const trailingWins = new RankingSession({
+      items: ["alpha", "beta", "gamma", "delta"],
+      initialOrder: ["delta", "gamma"],
+      config,
+    });
+    trailingWins.recordComparison("delta", "alpha", "b_lot");
+    expect(trailingWins.getRanking()[0]?.id).toBe("alpha");
+  });
+
+  it("removes deleted items from initialOrder", () => {
+    const session = new RankingSession({
+      items: ["a", "b", "c"],
+      initialOrder: ["b", "a", "c"],
+    });
+    session.removeItem("b");
+    expect(session.serialize().initialOrder).toEqual(["a", "c"]);
+    const restored = RankingSession.deserialize(JSON.parse(JSON.stringify(session.serialize())));
+    expect(restored.serialize().initialOrder).toEqual(["a", "c"]);
+  });
+});
+
 describe("bucket and item management", () => {
   it("assigns and replaces buckets atomically", () => {
     const config = { bucketing: { bucketOrder: ["High", "Medium", "Low"] } };

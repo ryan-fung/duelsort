@@ -33,6 +33,11 @@ export interface RankingSessionOptions {
   history?: ComparisonEvent[];
   skippedPairs?: [ItemId, ItemId][];
   actionLog?: SessionAction[];
+  /**
+   * Optional item priority order from highest to lowest priority. Leading
+   * items are scheduled earlier, and the list may contain a subset of items.
+   */
+  initialOrder?: ItemId[];
   /** Optional custom matchmaker (runtime only; not serialized). */
   matchmaker?: Matchmaker;
   /** Optional custom convergence estimator (runtime only; not serialized). */
@@ -52,7 +57,7 @@ const REQUIRED_SNAPSHOT_KEYS = [
   "skippedPairs",
 ] as const;
 
-const ALLOWED_SNAPSHOT_KEYS = [...REQUIRED_SNAPSHOT_KEYS, "actionLog"] as const;
+const ALLOWED_SNAPSHOT_KEYS = [...REQUIRED_SNAPSHOT_KEYS, "initialOrder", "actionLog"] as const;
 
 const EVENT_KEYS = ["id", "a", "b", "choice", "timestamp"] as const;
 const COMPARISON_ACTION_KEYS = ["type", "eventId", "clearedSkip"] as const;
@@ -277,6 +282,7 @@ export class RankingSession {
   private _excluded: Set<ItemId>;
   private _history: ComparisonEvent[];
   private _skippedPairs: [ItemId, ItemId][];
+  private _initialOrder: ItemId[];
   private _actionLog: SessionAction[];
   private readonly _matchmaker: Matchmaker;
   private readonly _convergence: ConvergenceEstimator;
@@ -355,6 +361,28 @@ export class RankingSession {
     this._history = history;
 
     this._skippedPairs = validateSkippedPairs(options.skippedPairs ?? [], itemSet);
+
+    const initialOrder: ItemId[] = [];
+    if (options.initialOrder !== undefined) {
+      if (!Array.isArray(options.initialOrder)) {
+        throw new ValidationError("initialOrder must be an array");
+      }
+      const seenOrderItems = new Set<ItemId>();
+      for (const [index, item] of options.initialOrder.entries()) {
+        if (typeof item !== "string") {
+          throw new ValidationError(`initialOrder[${index}] must be a string`);
+        }
+        if (!itemSet.has(item)) {
+          throw new ValidationError(`initialOrder references unknown item "${item}"`);
+        }
+        if (seenOrderItems.has(item)) {
+          throw new ValidationError(`initialOrder duplicates item "${item}"`);
+        }
+        seenOrderItems.add(item);
+        initialOrder.push(item);
+      }
+    }
+    this._initialOrder = initialOrder;
 
     if (options.actionLog !== undefined) {
       this._actionLog = validateActionLog(options.actionLog, itemSet, seenEventIds);
@@ -457,6 +485,7 @@ export class RankingSession {
       skippedPairs: this._skippedPairs.map(
         ([first, second]) => [first, second] as [ItemId, ItemId],
       ),
+      initialOrder: [...this._initialOrder],
       ratingModel: model,
     };
   }
@@ -527,6 +556,7 @@ export class RankingSession {
     this._skippedPairs = this._skippedPairs.filter(
       ([first, second]) => first !== id && second !== id,
     );
+    this._initialOrder = this._initialOrder.filter((item) => item !== id);
     this._actionLog = this._actionLog.filter((action) => {
       if (action.type === "comparison") {
         return !removedEventIds.has(action.eventId);
@@ -771,6 +801,9 @@ export class RankingSession {
         ([first, second]) => [first, second] as [ItemId, ItemId],
       ),
     };
+    if (this._initialOrder.length > 0) {
+      snapshot.initialOrder = [...this._initialOrder];
+    }
     if (this._actionLog.length > 0) {
       snapshot.actionLog = this._actionLog.map(copyAction);
     }
@@ -860,6 +893,9 @@ export class RankingSession {
         history: snapshot.history as ComparisonEvent[],
         skippedPairs: snapshot.skippedPairs as [ItemId, ItemId][],
       };
+      if (Object.hasOwn(snapshot, "initialOrder") && snapshot.initialOrder !== undefined) {
+        options.initialOrder = snapshot.initialOrder as ItemId[];
+      }
       if (Object.hasOwn(snapshot, "actionLog") && snapshot.actionLog !== undefined) {
         options.actionLog = snapshot.actionLog as SessionAction[];
       }

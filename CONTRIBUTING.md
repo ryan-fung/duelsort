@@ -147,7 +147,7 @@ Keep these rules in mind while you edit:
 - **Keep the runtime dependency list empty.** Duelsort must not add runtime `dependencies`.
 - **Keep public data plain JSON.** Snapshots, configurations, and events must not contain `Map`, `Set`, functions, or class instances.
 - **Never call `Math.random()`.** Use `Rng` or `mulberry32` with a seed so sessions and tests stay deterministic.
-- **Keep tie-breaks stable.** Rank sort order, candidate pair order, event IDs, and seeded sampling must remain deterministic.
+- **Keep tie-breaks stable.** Rank sort order, candidate pair order, seeded tie-breaking, event IDs, and seeded sampling must remain deterministic.
 - **Throw `ValidationError` for invalid input.** Unknown item IDs, self-comparisons, unknown choices, unknown buckets, duplicate IDs, and invalid snapshots must use this error type.
 - **Validate before you mutate.** Methods that change configuration or buckets must fail without leaving partial state.
 - **Update tests with behavior changes.** Add a test for every bug fix and every new branch of logic.
@@ -159,7 +159,7 @@ Tests live in `tests/`. The suite covers:
 
 - Rating models, probability calculations, sigma limits, batch refinement, and contradictory cycles.
 - Bucket prior seeding and bucket validation.
-- Matchmaker scoring, strict mode, cooldowns, repeats, skips, ties, and large-list behavior.
+- Matchmaker scoring, strict mode, cooldowns, repeats, skips, seeded tie-breaks, initial priority order, and large-list behavior.
 - Convergence progress, coverage floors, strict bucket boundaries, and tie or skip resolution.
 - Tiering strategies, validation, and empty groups.
 - Session behavior, undo, reconfigure replay, snapshots, corrupt data, and edge cases.

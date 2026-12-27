@@ -32,8 +32,15 @@ describe("ActiveMatchmaker", () => {
     const second = matchmaker.selectNextPair(state);
 
     expect(first).toEqual(second);
-    expect(first?.a).toBe("a");
-    expect(first?.b).toBe("b");
+    expect(first).not.toBeNull();
+    expect(first?.a).toBeDefined();
+    expect(first?.b).toBeDefined();
+    if (first !== null) {
+      expect(first.a < first.b).toBe(true);
+      expect(["a", "b", "c"]).toContain(first.a);
+      expect(["a", "b", "c"]).toContain(first.b);
+      expect(first.a).not.toBe(first.b);
+    }
     expect(first?.reason).toBeDefined();
     expect(first?.reason?.total).toBeGreaterThan(0);
     expect(Number.isFinite(first?.reason?.closeness)).toBe(true);
@@ -131,14 +138,26 @@ describe("ActiveMatchmaker", () => {
     const defaultState = makeState(base);
     const selected = matchmaker.selectNextPair(defaultState);
     expect([selected?.a, selected?.b].sort()).not.toEqual(["a", "b"]);
+    expect(selected?.reason?.repeatPenalty).toBe(0);
 
+    const penaltyState = makeState({
+      items: ["a", "b"],
+      history: [event("e1", "a", "b")],
+      config: { matchmaking: { cooldownWindow: 0 } },
+    });
+    const penalized = matchmaker.selectNextPair(penaltyState);
     const noRepeatPenalty = matchmaker.selectNextPair(
       makeState({
-        ...base,
+        items: ["a", "b"],
+        history: [event("e1", "a", "b")],
         config: { matchmaking: { cooldownWindow: 0, repeatPenalty: 0 } },
       }),
     );
-    expect([noRepeatPenalty?.a, noRepeatPenalty?.b].sort()).toEqual(["a", "b"]);
+    expect(penalized?.reason?.repeatPenalty).toBeLessThan(0);
+    expect(noRepeatPenalty?.reason?.repeatPenalty).toBeCloseTo(0, 12);
+    expect(noRepeatPenalty?.reason?.total).toBeGreaterThan(
+      penalized?.reason?.total ?? Number.POSITIVE_INFINITY,
+    );
   });
 
   it("allows a decisive pair to repeat until maxPairRepeats", () => {
@@ -285,5 +304,60 @@ describe("ActiveMatchmaker", () => {
     expect(Object.keys(priors)).toHaveLength(230);
     const state = makeState({ items, seed: 7 });
     expect(matchmaker.selectNextPair(state)).toEqual(matchmaker.selectNextPair(state));
+  });
+
+  it("breaks equal-score ties with seeded randomness instead of lexicographic order", () => {
+    const items = ["alice", "bob", "carol", "dave", "erin", "frank", "grace", "heidi"];
+    const defaultState = makeState({ items });
+    const defaultPair = pairOf(defaultState);
+
+    expect(defaultPair).not.toBeNull();
+    expect(defaultPair).not.toEqual(["alice", "bob"]);
+    expect(pairOf(makeState({ items }))).toEqual(defaultPair);
+
+    const otherSeedPair = pairOf(makeState({ items, seed: 2 }));
+    expect(otherSeedPair).not.toEqual(defaultPair);
+  });
+
+  it("uses initialOrder to prioritize leading items with focusTopK", () => {
+    const items = ["alpha", "beta", "gamma", "delta"];
+    const config = {
+      matchmaking: {
+        focusTopK: 2,
+        focusBoundaryWindow: 0,
+        focusMultiplier: 10,
+      },
+    };
+    const ordered = makeState({
+      items,
+      initialOrder: ["delta", "gamma"],
+      config,
+    });
+    const selected = matchmaker.selectNextPair(ordered);
+    expect([selected?.a, selected?.b].sort()).toEqual(["delta", "gamma"]);
+    expect(selected?.reason?.focusMultiplier).toBe(10);
+
+    const singleFocus = makeState({
+      items,
+      initialOrder: ["delta", "gamma"],
+      config: {
+        matchmaking: {
+          focusTopK: 1,
+          focusBoundaryWindow: 0,
+          focusMultiplier: 10,
+        },
+      },
+    });
+    const focused = matchmaker.selectNextPair(singleFocus);
+    expect([focused?.a, focused?.b].sort()).toEqual(["delta", "gamma"]);
+    expect(focused?.reason?.focusMultiplier).toBe(10);
+  });
+
+  it("prioritizes initialOrder leading pairs without focusTopK", () => {
+    const state = makeState({
+      items: ["alpha", "beta", "gamma", "delta"],
+      initialOrder: ["gamma", "delta"],
+    });
+    expect(pairOf(state)).toEqual(["delta", "gamma"]);
   });
 });
