@@ -26,9 +26,37 @@ Duelsort handles three jobs:
 
 - It stores comparison history and recalculates ratings from that history.
 - It chooses the next useful pair to compare.
-- It estimates when the ranking is ready and builds tier groups.
+- It checks convergence and builds tier groups.
 
 Your application provides the item names, the buttons or prompts, and any storage.
+
+## When to use Duelsort
+
+Duelsort fits ranking problems where preference is uncertain, noisy, or spread across different comparisons. It does not replace a deterministic comparison sort for one person ordering a fixed list with mostly consistent answers.
+
+### Good fit
+
+Use Duelsort when:
+
+- Many voters compare the same items, or one voter gives noisy or inconsistent answers.
+- You have graded preferences such as `"a_lot"` and `"a_slight"` that carry more information than a binary winner.
+- You want estimated strength ratings and uncertainty (`mu`, `sigma`) instead of only an order.
+- Comparisons are partial, sparse, or collected over time.
+- You want buckets, tiers, or adaptive matchmaking that chooses useful pairs.
+
+### Poor fit
+
+For one person ranking a fixed list with mostly consistent binary preferences, a deterministic comparison sort is a better fit. Merge sort or binary insertion needs about `n log n` comparisons, returns an exact order, and does not need probabilistic confidence or convergence checks.
+
+Duelsort can still rank the list, but it spends comparisons estimating ratings. On a dense pool where adjacent items have similar estimated strength, the ranking can plateau and never report convergence under the current thresholds.
+
+### What confidence and convergence mean
+
+`confidence` is the average probability that the higher-ranked item beats the lower-ranked item across adjacent pairs. `normalizedConfidence` scales that value against `targetConfidence`. Neither value is a completion percentage or the probability that the final ranking is correct.
+
+A session converges only when every adjacent pair clears `separationThreshold` and every active item reaches `minComparisonsPerItem`. A dense pool can plateau with `isConverged` set to `false` even after every pair is compared and no legal pair remains. In that case, `nextPair()` returns `null`.
+
+`estimateComparisons(itemCount, config?)` returns a rough heuristic budget based on item count and thresholds. It is not a guaranteed convergence count, and actual sessions can need more or fewer comparisons.
 
 ## Requirements
 
@@ -203,18 +231,18 @@ console.log(status.estimatedRemaining);   // Rough number of questions left
 | Field | Meaning |
 | --- | --- |
 | `progress` | Overall progress from `0` to `1`. It is the lower of pair separation progress and coverage progress. |
-| `isConverged` | `true` when all adjacent pairs are resolved and every active item has enough comparisons. |
-| `confidence` | Average probability that the item above another item is better across adjacent pairs (`0.5..1.0`). |
-| `normalizedConfidence` | `0..1` confidence scaled against `targetConfidence` (`0` at 0 comparisons, `< 1` until converged, `1` when converged). |
-| `estimatedRemaining` | A rough estimate of how many more questions are needed. It is `0` when converged. |
+| `isConverged` | `true` when every adjacent pair is separated or explicitly tied or skipped, and every active item has enough comparisons. |
+| `confidence` | Average probability that the higher-ranked item beats the lower-ranked item across adjacent pairs (`0.5..1.0`). It measures adjacent rating separation, not the probability that the ranking is correct. |
+| `normalizedConfidence` | `confidence` scaled against `targetConfidence` (`0` at 0 comparisons, `< 1` until converged, `1` when converged). It is not a completion percentage. |
+| `estimatedRemaining` | A rough heuristic estimate of how many more questions are needed. It is not a guaranteed convergence count and is `0` when converged. |
 | `resolvedAdjacentPairs` | Number of adjacent pairs that are already separated or marked as resolved. |
 | `totalAdjacentPairs` | Number of adjacent pairs being checked. |
 
 To inspect precision within the top `k` items (for example, to show "Top 10 settled" or surface close calls), call `session.getTopPrecision(k?)`. It returns `{ scope, settledPrefixCount, settledPairs, totalPairs, confidence, normalizedConfidence, ambiguousPairs }`.
 
-To estimate expected session length before creating a session, call the pure helper `estimateComparisons(itemCount, config?)`.
+To estimate a rough session length budget before creating a session, call the pure helper `estimateComparisons(itemCount, config?)`. The result is a heuristic based on item count and convergence thresholds, not a guaranteed convergence count.
 
-Stop when `isConverged` is `true` or when `nextPair()` returns `null`. An explicitly tied or skipped adjacent pair counts as resolved, so genuine ties do not cause an endless loop.
+Stop when `isConverged` is `true` or when `nextPair()` returns `null`. An explicitly tied or skipped adjacent pair counts as resolved, so genuine ties do not cause an endless loop. A dense pool can also exhaust every legal pair without converging; in that case, `nextPair()` returns `null` while `isConverged` stays `false`.
 
 To show a percentage in a UI, multiply `progress` by 100:
 
@@ -366,6 +394,8 @@ const session = new RankingSession({
   config: mergeConfig(presets.largePlaylist, { choices: BINARY_CHOICES }),
 });
 ```
+
+`BINARY_CHOICES` gives every decisive answer the same `weight` of `1.0` and has no strong or slight grading. The default five-choice scale gives `a_lot` and `b_lot` more weight (`1.8`) than `a_slight` and `b_slight` (`0.7`). With binary choices, the model receives less intensity information, so closely rated adjacent items can need more comparisons to separate.
 
 The default rating model is graded Bradley-Terry. It stores a strength value `mu` and an uncertainty value `sigma` for each item. A strong win moves `mu` more than a slight win. Each comparison also reduces `sigma`, but `sigma` never drops below `minSigma`.
 
