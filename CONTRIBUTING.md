@@ -291,12 +291,12 @@ Only maintainers with publish access to the `duelsort` package on npm can publis
    ```bash
    git switch -c chore/release-0.2.1
    npm version patch --no-git-tag-version
-   git add package.json package-lock.json
+   git add package.json package-lock.json src/index.ts
    git commit -m "chore(release): 0.2.1"
    git push -u origin chore/release-0.2.1
    ```
 
-   Adjust the version and branch name for the release you are making.
+   Update the exported `VERSION` constant in [`src/index.ts`](src/index.ts) to match the new `package.json` version. The test suite and `npm run build` both fail if the two values differ. Adjust the version and branch name for the release you are making.
 
 4. Open a pull request, wait for all checks to pass, and merge it.
 

@@ -18,6 +18,19 @@ if (packageJson.type !== "module") {
   await fail('package.json must declare "type": "module"');
 }
 
+try {
+  const built = await import(new URL("dist/index.js", root).href);
+  if (built.VERSION !== packageJson.version) {
+    await fail(
+      `dist/index.js exports VERSION "${String(built.VERSION)}" but package.json version is "${packageJson.version}"`,
+    );
+  }
+} catch (error) {
+  await fail(
+    `could not import dist/index.js to verify VERSION: ${error instanceof Error ? error.message : String(error)}`,
+  );
+}
+
 const requiredFiles = [
   "dist/index.js",
   "dist/index.d.ts",

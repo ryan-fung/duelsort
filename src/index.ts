@@ -40,4 +40,4 @@ export { RankingSession } from "./session.js";
 export { assignTiers } from "./tiering/assign-tiers.js";
 export * from "./types.js";
 
-export const VERSION = "0.1.0";
+export const VERSION = "0.5.0";
