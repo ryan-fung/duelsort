@@ -193,10 +193,15 @@ console.log(status.estimatedRemaining);   // Rough number of questions left
 | --- | --- |
 | `progress` | Overall progress from `0` to `1`. It is the lower of pair separation progress and coverage progress. |
 | `isConverged` | `true` when all adjacent pairs are resolved and every active item has enough comparisons. |
-| `confidence` | Average probability that the item above another item is better across adjacent pairs. |
+| `confidence` | Average probability that the item above another item is better across adjacent pairs (`0.5..1.0`). |
+| `normalizedConfidence` | `0..1` confidence scaled against `targetConfidence` (`0` at 0 comparisons, `< 1` until converged, `1` when converged). |
 | `estimatedRemaining` | A rough estimate of how many more questions are needed. It is `0` when converged. |
 | `resolvedAdjacentPairs` | Number of adjacent pairs that are already separated or marked as resolved. |
 | `totalAdjacentPairs` | Number of adjacent pairs being checked. |
+
+To inspect precision within the top `k` items (for example, to show "Top 10 settled" or surface close calls), call `session.getTopPrecision(k?)`. It returns `{ scope, settledPrefixCount, settledPairs, totalPairs, confidence, normalizedConfidence, ambiguousPairs }`.
+
+To estimate expected session length before creating a session, call the pure helper `estimateComparisons(itemCount, config?)`.
 
 Stop when `isConverged` is `true` or when `nextPair()` returns `null`. An explicitly tied or skipped adjacent pair counts as resolved, so genuine ties do not cause an endless loop.
 
@@ -285,6 +290,7 @@ Your UI can expose these actions when needed:
 | Method | Effect |
 | --- | --- |
 | `session.undo(steps)` | Removes the last `steps` comparison events. Returns `false` when there is nothing to undo. |
+| `session.undoAction(steps)` | Reverts the last `steps` actions across comparisons, skips, and exclusions in reverse order. |
 | `session.skipPair(a, b)` | Stops asking about a pair and marks that pair as resolved. |
 | `session.unskipPair(a, b)` | Restores a previously skipped pair (order-independent, idempotent). |
 | `session.excludeItem(id)` | Removes an item from matchmaking, rankings, convergence, and tiers. |
@@ -295,7 +301,7 @@ Your UI can expose these actions when needed:
 | `session.removeItem(id)` | Removes an item and any history or skips that refer to it. |
 | `session.reconfigure(partialConfig)` | Changes settings and replays the existing history. |
 
-`undo()` affects comparison history only so `SessionSnapshot` v1 stays deterministic across save/restore. Apps that want a single Undo button across comparisons, skips, and exclusions can keep a small UI action stack and call `undo()`, `unskipPair(a, b)`, or `includeItem(id)`.
+`undo()` affects comparison history only. Use `undoAction()` for a single Undo button across comparisons, skips, and exclusions; its log is serialized inside `SessionSnapshot` (`actionLog`).
 
 `recordComparison()` accepts repeated pairs when needed. A pair is no longer offered after a tie, a skip, or the configured repeat limit.
 
