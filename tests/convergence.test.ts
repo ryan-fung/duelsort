@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { ItemId, Rating } from "../src/index.js";
-import { createSeparationConvergenceEstimator, estimateConvergence } from "../src/index.js";
+import {
+  createSeparationConvergenceEstimator,
+  estimateComparisons,
+  estimateConvergence,
+  estimateTopPrecision,
+  presets,
+  RankingSession,
+  ValidationError,
+} from "../src/index.js";
 import { event, makeState, neutralRating } from "./helpers.js";
 
 const estimator = createSeparationConvergenceEstimator();
@@ -23,6 +31,7 @@ describe("SeparationConvergenceEstimator", () => {
         progress: 1,
         isConverged: true,
         confidence: 1,
+        normalizedConfidence: 1,
         estimatedRemaining: 0,
         resolvedAdjacentPairs: 0,
         totalAdjacentPairs: 0,
@@ -146,5 +155,234 @@ describe("SeparationConvergenceEstimator", () => {
   it("exposes a pure convenience wrapper", () => {
     const state = makeState({ items: ["a", "b"], ratingOverrides: separatedRatings(["a", "b"]) });
     expect(estimateConvergence(state)).toEqual(estimator.estimate(state));
+  });
+
+  it("computes normalizedConfidence across 0-comparison, partial, capped, and converged states", () => {
+    // 0 comparisons with >= 2 items is 0 even when bucket priors separate ratings.
+    const bucketedSession = new RankingSession({
+      items: ["a", "b", "c"],
+      buckets: { a: "S", b: "B", c: "D" },
+    });
+    const initial = bucketedSession.getConvergence();
+    expect(initial.isConverged).toBe(false);
+    expect(initial.confidence).toBeGreaterThan(0.5);
+    expect(initial.normalizedConfidence).toBe(0);
+
+    // High confidence before coverage is met is capped strictly below 1.
+    const underCovered = makeState({
+      items: ["a", "b", "c"],
+      ratingOverrides: separatedRatings(["a", "b", "c"], 1),
+    });
+    const underCoveredStatus = estimator.estimate(underCovered);
+    expect(underCoveredStatus.isConverged).toBe(false);
+    expect(underCoveredStatus.confidence).toBeGreaterThan(0.8);
+    expect(underCoveredStatus.normalizedConfidence).toBeGreaterThan(0.9);
+    expect(underCoveredStatus.normalizedConfidence).toBeLessThan(1);
+
+    // Partial confidence scales linearly between 0.5 and targetConfidence (0.8).
+    const partial = makeState({
+      items: ["a", "b"],
+      ratingOverrides: {
+        a: neutralRating(27, 3, 1),
+        b: neutralRating(25, 3, 1),
+      },
+      history: [event("e1", "a", "b", "a_slight")],
+    });
+    const partialStatus = estimator.estimate(partial);
+    expect(partialStatus.isConverged).toBe(false);
+    const expectedNormalized = Math.min(0.99, (partialStatus.confidence - 0.5) / (0.8 - 0.5));
+    expect(partialStatus.normalizedConfidence).toBeCloseTo(expectedNormalized, 12);
+
+    // Converged state always reports normalizedConfidence = 1, even for all-tied sessions.
+    const tiedConverged = makeState({
+      items: ["a", "b"],
+      ratingOverrides: { a: neutralRating(25, 5, 2), b: neutralRating(25, 5, 2) },
+      history: [event("e1", "a", "b", "tie")],
+    });
+    const tiedStatus = estimator.estimate(tiedConverged);
+    expect(tiedStatus.isConverged).toBe(true);
+    expect(tiedStatus.confidence).toBeCloseTo(0.5, 12);
+    expect(tiedStatus.normalizedConfidence).toBe(1);
+
+    // Guard against targetConfidence <= 0.5 without NaN/Infinity.
+    const lowTarget = makeState({
+      items: ["a", "b"],
+      config: { convergence: { targetConfidence: 0.5 } },
+      ratingOverrides: { a: neutralRating(26, 5, 1), b: neutralRating(25, 5, 1) },
+      history: [event("e1", "a", "b", "a_slight")],
+    });
+    const lowTargetStatus = estimator.estimate(lowTarget);
+    expect(Number.isFinite(lowTargetStatus.normalizedConfidence)).toBe(true);
+    expect(lowTargetStatus.normalizedConfidence).toBeLessThan(1);
+  });
+});
+
+describe("estimateTopPrecision", () => {
+  it("handles 0-comparison edge cases and small scopes", () => {
+    const empty = new RankingSession();
+    expect(empty.getTopPrecision(10)).toEqual({
+      scope: 0,
+      settledPrefixCount: 0,
+      settledPairs: 0,
+      totalPairs: 0,
+      confidence: 1,
+      normalizedConfidence: 1,
+      ambiguousPairs: [],
+    });
+
+    const single = new RankingSession({ items: ["a"] });
+    expect(single.getTopPrecision(5)).toEqual({
+      scope: 1,
+      settledPrefixCount: 1,
+      settledPairs: 0,
+      totalPairs: 0,
+      confidence: 1,
+      normalizedConfidence: 1,
+      ambiguousPairs: [],
+    });
+
+    const fresh = new RankingSession({ items: ["a", "b", "c", "d"] });
+    const status = fresh.getTopPrecision(3);
+    expect(status.scope).toBe(3);
+    expect(status.settledPrefixCount).toBe(0);
+    expect(status.settledPairs).toBe(0);
+    expect(status.totalPairs).toBe(2);
+    expect(status.confidence).toBeCloseTo(0.5, 12);
+    expect(status.normalizedConfidence).toBe(0);
+    expect(status.ambiguousPairs).toHaveLength(2);
+    expect(status.ambiguousPairs[0]).toMatchObject({ rankA: 1, rankB: 2, a: "a", b: "b" });
+    expect(status.ambiguousPairs[1]).toMatchObject({ rankA: 2, rankB: 3, a: "b", b: "c" });
+
+    expect(fresh.getTopPrecision(1)).toEqual({
+      scope: 1,
+      settledPrefixCount: 1,
+      settledPairs: 0,
+      totalPairs: 0,
+      confidence: 1,
+      normalizedConfidence: 1,
+      ambiguousPairs: [],
+    });
+
+    // Omitting k covers all active items; invalid k throws ValidationError.
+    expect(fresh.getTopPrecision().scope).toBe(4);
+    expect(() => fresh.getTopPrecision(0)).toThrow(ValidationError);
+    expect(() => fresh.getTopPrecision(-2)).toThrow(ValidationError);
+    expect(() => fresh.getTopPrecision(1.5)).toThrow(ValidationError);
+  });
+
+  it("tracks settledPrefixCount, sorts ambiguousPairs by lowest winProbability, and respects coverage", () => {
+    const state = makeState({
+      items: ["a", "b", "c", "d", "e"],
+      ratingOverrides: {
+        a: neutralRating(45, 1, 2),
+        b: neutralRating(30, 1, 2), // a vs b: well separated & covered -> settled
+        c: neutralRating(29, 1, 2), // b vs c: close -> ambiguous
+        d: neutralRating(15, 1, 2), // c vs d: well separated & covered -> settled
+        e: neutralRating(14.5, 1, 2), // d vs e: very close -> lowest winProbability
+      },
+      history: [event("e1", "a", "b", "a_lot")],
+    });
+
+    const full = estimateTopPrecision(state);
+    expect(full.scope).toBe(5);
+    expect(full.totalPairs).toBe(4);
+    expect(full.settledPairs).toBe(2);
+    expect(full.settledPrefixCount).toBe(1);
+    expect(full.ambiguousPairs.map((pair) => [pair.a, pair.b])).toEqual([
+      ["d", "e"],
+      ["b", "c"],
+    ]);
+    expect(full.ambiguousPairs[0]?.rankA).toBe(4);
+    expect(full.ambiguousPairs[0]?.rankB).toBe(5);
+    expect(full.ambiguousPairs[0]?.winProbability).toBeLessThan(
+      full.ambiguousPairs[1]?.winProbability ?? 1,
+    );
+    expect(full.normalizedConfidence).toBeLessThan(1);
+
+    // Top 2 is fully settled even though the full list is not.
+    const top2 = estimateTopPrecision(state, 2);
+    expect(top2.scope).toBe(2);
+    expect(top2.settledPrefixCount).toBe(2);
+    expect(top2.settledPairs).toBe(1);
+    expect(top2.ambiguousPairs).toEqual([]);
+    expect(top2.normalizedConfidence).toBe(1);
+
+    // High separation without minComparisonsPerItem is NOT settled.
+    const underCovered = makeState({
+      items: ["a", "b"],
+      ratingOverrides: {
+        a: neutralRating(50, 1, 2),
+        b: neutralRating(10, 1, 1),
+      },
+      history: [event("e1", "a", "b", "a_lot")],
+    });
+    const underStatus = estimateTopPrecision(underCovered, 2);
+    expect(underStatus.settledPairs).toBe(0);
+    expect(underStatus.settledPrefixCount).toBe(0);
+    expect(underStatus.ambiguousPairs).toHaveLength(1);
+  });
+
+  it("treats tied, skipped, and strict cross-bucket pairs as settled", () => {
+    const state = makeState({
+      items: ["a", "b", "c", "d"],
+      ratingOverrides: {
+        a: neutralRating(25, 4, 1),
+        b: neutralRating(25, 4, 1),
+        c: neutralRating(25, 4, 1),
+        d: neutralRating(25, 4, 1),
+      },
+      config: { choices: { even: { scoreA: 0.5, weight: 0.8 } } },
+      history: [event("e1", "b", "a", "even")],
+      skippedPairs: [["c", "b"]],
+    });
+
+    const status = estimateTopPrecision(state, 4);
+    expect(status.settledPairs).toBe(2);
+    expect(status.settledPrefixCount).toBe(2);
+    expect(status.ambiguousPairs.map((pair) => [pair.a, pair.b])).toEqual([["c", "d"]]);
+
+    const strictState = makeState({
+      items: ["s1", "a1"],
+      buckets: { s1: "S", a1: "A" },
+      config: { bucketing: { mode: "strict" } },
+      ratingOverrides: {
+        s1: neutralRating(25, 4, 0),
+        a1: neutralRating(25, 4, 0),
+      },
+    });
+    const strictStatus = estimateTopPrecision(strictState, 2);
+    expect(strictStatus.settledPairs).toBe(1);
+    expect(strictStatus.settledPrefixCount).toBe(2);
+    expect(strictStatus.ambiguousPairs).toEqual([]);
+  });
+});
+
+describe("estimateComparisons", () => {
+  it("matches fresh session estimatedRemaining for various item counts and configs", () => {
+    expect(estimateComparisons(0)).toBe(0);
+    expect(estimateComparisons(1)).toBe(0);
+
+    for (const count of [2, 5, 12, 30]) {
+      const items = Array.from({ length: count }, (_, i) => `item-${i}`);
+      for (const config of [
+        undefined,
+        presets.balanced,
+        presets.quickAlbum,
+        presets.largePlaylist,
+        { convergence: { separationThreshold: 0.5, minComparisonsPerItem: 0 } },
+        { convergence: { targetConfidence: 0.9, minComparisonsPerItem: 3 } },
+      ]) {
+        const session =
+          config === undefined
+            ? new RankingSession({ items })
+            : new RankingSession({ items, config });
+        const expected = session.getConvergence().estimatedRemaining;
+        expect(estimateComparisons(count, config)).toBe(expected);
+      }
+    }
+
+    expect(() => estimateComparisons(-1)).toThrow(ValidationError);
+    expect(() => estimateComparisons(2.5)).toThrow(ValidationError);
+    expect(() => estimateComparisons(Number.NaN)).toThrow(ValidationError);
   });
 });

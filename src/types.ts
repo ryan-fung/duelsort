@@ -114,6 +114,12 @@ export type DeepPartial<T> = T extends readonly (infer U)[]
     ? { [K in keyof T]?: DeepPartial<T[K]> }
     : T;
 
+/** Action recorded in a session's unified undo log. */
+export type SessionAction =
+  | { type: "comparison"; eventId: string; clearedSkip?: boolean }
+  | { type: "skip"; pair: [ItemId, ItemId] }
+  | { type: "exclude"; itemId: ItemId };
+
 /** Plain JSON snapshot schema for a full session. */
 export interface SessionSnapshot {
   version: 1;
@@ -124,6 +130,7 @@ export interface SessionSnapshot {
   excluded: ItemId[];
   history: ComparisonEvent[];
   skippedPairs: [ItemId, ItemId][];
+  actionLog?: SessionAction[];
 }
 
 /** Derived presentation-ready row for one active item. */
@@ -142,9 +149,39 @@ export interface ConvergenceStatus {
   progress: number;
   isConverged: boolean;
   confidence: number;
+  normalizedConfidence: number;
   estimatedRemaining: number;
   resolvedAdjacentPairs: number;
   totalAdjacentPairs: number;
+}
+
+/** An adjacent pair in the top-K ranking that is not yet settled. */
+export interface AmbiguousPair {
+  /** 1-indexed rank of the higher-ranked item. */
+  rankA: number;
+  /** 1-indexed rank of the lower-ranked item. */
+  rankB: number;
+  a: ItemId;
+  b: ItemId;
+  winProbability: number;
+}
+
+/** Precision and settlement breakdown for the top-K active items. */
+export interface TopPrecisionStatus {
+  /** min(k, activeCount). */
+  scope: number;
+  /** Contiguous settled prefix from #1 downward (0..scope). */
+  settledPrefixCount: number;
+  /** Total settled adjacent pairs in top `scope`. */
+  settledPairs: number;
+  /** Total adjacent pairs in top `scope`: max(0, scope - 1). */
+  totalPairs: number;
+  /** Raw average adjacent winProbability in top `scope`. */
+  confidence: number;
+  /** Normalized 0..1 confidence scaled against targetConfidence. */
+  normalizedConfidence: number;
+  /** Unresolved adjacent pairs sorted by lowest winProbability. */
+  ambiguousPairs: AmbiguousPair[];
 }
 
 export type TieringStrategy = "natural-breaks" | "quantile" | "z-score" | "bucket";

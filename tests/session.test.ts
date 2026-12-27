@@ -280,6 +280,116 @@ describe("comparisons, skips, and undo", () => {
     expect(session.undo(5)).toBe(false);
     expect(JSON.stringify(session.getRanking())).not.toBe(afterThree);
   });
+
+  it("undoes comparisons, skips, and exclusions in reverse order via undoAction", () => {
+    const session = new RankingSession({ items: ["a", "b", "c", "d"] });
+    expect(session.undoAction()).toBe(false);
+    expect(session.undoAction(0)).toBe(false);
+    expect(session.undoAction(-1)).toBe(false);
+    expect(session.undoAction(1.5)).toBe(false);
+
+    session.recordComparison("a", "b", "a_lot");
+    session.skipPair("b", "c");
+    session.excludeItem("d");
+    session.recordComparison("b", "c", "b_slight"); // clears skip on (b, c)
+
+    expect(session.serialize().history).toHaveLength(2);
+    expect(session.serialize().skippedPairs).toEqual([]);
+    expect(session.serialize().excluded).toEqual(["d"]);
+
+    // 1. Undo second comparison -> restores cleared skip on (b, c).
+    expect(session.undoAction()).toBe(true);
+    expect(session.serialize().history).toHaveLength(1);
+    expect(session.serialize().skippedPairs).toEqual([["b", "c"]]);
+    expect(session.serialize().excluded).toEqual(["d"]);
+
+    // 2. Undo exclusion of d.
+    expect(session.undoAction()).toBe(true);
+    expect(session.serialize().excluded).toEqual([]);
+    expect(session.getRanking().map((row) => row.id)).toContain("d");
+
+    // 3. Undo skip on (b, c).
+    expect(session.undoAction()).toBe(true);
+    expect(session.serialize().skippedPairs).toEqual([]);
+
+    // 4. Undo first comparison.
+    expect(session.undoAction()).toBe(true);
+    expect(session.serialize().history).toEqual([]);
+    expect(session.undoAction()).toBe(false);
+  });
+
+  it("round-trips unified undo state through serialize/deserialize and supports legacy v1 snapshots", () => {
+    const session = new RankingSession({ items: ["a", "b", "c", "d"] });
+    session.recordComparison("a", "b", "a_lot");
+    session.skipPair("a", "c");
+    session.excludeItem("d");
+
+    const snapshot = session.serialize();
+    expect(snapshot.actionLog).toEqual([
+      { type: "comparison", eventId: "cmp-1" },
+      { type: "skip", pair: ["a", "c"] },
+      { type: "exclude", itemId: "d" },
+    ]);
+
+    const restored = RankingSession.deserialize(JSON.parse(JSON.stringify(snapshot)) as unknown);
+    expect(restored.undoAction(2)).toBe(true);
+    expect(restored.serialize().excluded).toEqual([]);
+    expect(restored.serialize().skippedPairs).toEqual([]);
+    expect(restored.serialize().history).toHaveLength(1);
+
+    expect(restored.undoAction()).toBe(true);
+    expect(restored.serialize().history).toEqual([]);
+    expect(restored.serialize().actionLog).toBeUndefined();
+
+    // Legacy v1 snapshot without actionLog still deserializes and supports undoAction on history.
+    const legacy = cloneSnapshot(snapshot);
+    delete legacy.actionLog;
+    const fromLegacy = RankingSession.deserialize(legacy);
+    expect(fromLegacy.undoAction()).toBe(true);
+    expect(fromLegacy.serialize().history).toEqual([]);
+    expect(fromLegacy.serialize().skippedPairs).toEqual([["a", "c"]]);
+    expect(fromLegacy.serialize().excluded).toEqual(["d"]);
+  });
+
+  it("keeps undo() comparison-only while syncing actionLog across unskip, include, and removeItem", () => {
+    const session = new RankingSession({ items: ["a", "b", "c", "d"] });
+    session.recordComparison("a", "b", "a_lot");
+    session.skipPair("a", "c");
+    session.excludeItem("d");
+
+    // Classic undo() only reverts comparisons, leaving skip and exclusion intact.
+    expect(session.undo()).toBe(true);
+    expect(session.serialize().history).toEqual([]);
+    expect(session.serialize().skippedPairs).toEqual([["a", "c"]]);
+    expect(session.serialize().excluded).toEqual(["d"]);
+
+    // Manual unskip / include remove their corresponding entries from actionLog.
+    session.unskipPair("c", "a");
+    session.includeItem("d");
+    expect(session.undoAction()).toBe(false);
+
+    // removeItem purges references from actionLog.
+    session.skipPair("a", "d");
+    session.excludeItem("d");
+    session.removeItem("d");
+    expect(session.undoAction()).toBe(false);
+  });
+
+  it("exposes getTopPrecision through RankingSession using the active rating model", () => {
+    const session = new RankingSession({ items: ["a", "b", "c", "d"] });
+    session.excludeItem("d");
+    expect(session.getTopPrecision(10).scope).toBe(3);
+    expect(session.getTopPrecision(2).normalizedConfidence).toBe(0);
+
+    session.recordComparison("a", "b", "a_lot");
+    session.recordComparison("a", "b", "a_lot");
+    session.recordComparison("a", "c", "a_lot");
+    session.recordComparison("b", "c", "a_lot");
+    const precision = session.getTopPrecision(2);
+    expect(precision.scope).toBe(2);
+    expect(precision.confidence).toBeGreaterThan(0.5);
+    expect(precision.normalizedConfidence).toBeGreaterThan(0);
+  });
 });
 
 describe("reconfigure and replay", () => {
@@ -547,6 +657,27 @@ describe("serialization", () => {
           ["a", "b"],
           ["b", "a"],
         ];
+      },
+      (copy) => {
+        copy.actionLog = "nope";
+      },
+      (copy) => {
+        copy.actionLog = [{ type: "bogus" }];
+      },
+      (copy) => {
+        copy.actionLog = [{ type: "comparison", eventId: "missing" }];
+      },
+      (copy) => {
+        copy.actionLog = [{ type: "comparison", eventId: baseEvent.id, clearedSkip: "yes" }];
+      },
+      (copy) => {
+        copy.actionLog = [{ type: "skip", pair: ["a", "a"] }];
+      },
+      (copy) => {
+        copy.actionLog = [{ type: "skip", pair: ["a", "ghost"] }];
+      },
+      (copy) => {
+        copy.actionLog = [{ type: "exclude", itemId: "ghost" }];
       },
     ];
 

@@ -1,6 +1,6 @@
 import { seedBucketPriors } from "./bucketing/seeder.js";
 import { cloneConfig, mergeConfig, resolveConfig, validateConfig } from "./config.js";
-import { SeparationConvergenceEstimator } from "./convergence/separation.js";
+import { estimateTopPrecision, SeparationConvergenceEstimator } from "./convergence/separation.js";
 import type { ConvergenceEstimator } from "./convergence/types.js";
 import { ValidationError } from "./errors.js";
 import { ActiveMatchmaker } from "./matchmaking/active.js";
@@ -17,9 +17,11 @@ import type {
   RankedItem,
   RankingConfig,
   Rating,
+  SessionAction,
   SessionSnapshot,
   TierGroup,
   TieringOptions,
+  TopPrecisionStatus,
 } from "./types.js";
 
 export interface RankingSessionOptions {
@@ -30,6 +32,7 @@ export interface RankingSessionOptions {
   excluded?: ItemId[];
   history?: ComparisonEvent[];
   skippedPairs?: [ItemId, ItemId][];
+  actionLog?: SessionAction[];
   /** Optional custom matchmaker (runtime only; not serialized). */
   matchmaker?: Matchmaker;
   /** Optional custom convergence estimator (runtime only; not serialized). */
@@ -38,7 +41,7 @@ export interface RankingSessionOptions {
   ratingModel?: RatingModel;
 }
 
-const SNAPSHOT_KEYS = [
+const REQUIRED_SNAPSHOT_KEYS = [
   "version",
   "seed",
   "config",
@@ -49,7 +52,12 @@ const SNAPSHOT_KEYS = [
   "skippedPairs",
 ] as const;
 
+const ALLOWED_SNAPSHOT_KEYS = [...REQUIRED_SNAPSHOT_KEYS, "actionLog"] as const;
+
 const EVENT_KEYS = ["id", "a", "b", "choice", "timestamp"] as const;
+const COMPARISON_ACTION_KEYS = ["type", "eventId", "clearedSkip"] as const;
+const SKIP_ACTION_KEYS = ["type", "pair"] as const;
+const EXCLUDE_ACTION_KEYS = ["type", "itemId"] as const;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
@@ -72,6 +80,101 @@ function copyEvent(event: ComparisonEvent): ComparisonEvent {
     copy.timestamp = event.timestamp;
   }
   return copy;
+}
+
+function copyAction(action: SessionAction): SessionAction {
+  if (action.type === "comparison") {
+    const copy: SessionAction = { type: "comparison", eventId: action.eventId };
+    if (action.clearedSkip !== undefined) {
+      copy.clearedSkip = action.clearedSkip;
+    }
+    return copy;
+  }
+  if (action.type === "skip") {
+    return { type: "skip", pair: [action.pair[0], action.pair[1]] };
+  }
+  return { type: "exclude", itemId: action.itemId };
+}
+
+function validateActionLog(
+  rawLog: unknown,
+  knownItems: ReadonlySet<ItemId>,
+  knownEventIds: ReadonlySet<string>,
+): SessionAction[] {
+  if (!Array.isArray(rawLog)) {
+    throw new ValidationError("actionLog must be an array");
+  }
+  const seenComparisonIds = new Set<string>();
+  const result: SessionAction[] = [];
+  for (const [index, raw] of rawLog.entries()) {
+    if (!isPlainObject(raw)) {
+      throw new ValidationError(`actionLog[${index}] must be a plain object`);
+    }
+    const type = raw.type;
+    if (type === "comparison") {
+      for (const key of Object.keys(raw)) {
+        if (!(COMPARISON_ACTION_KEYS as readonly string[]).includes(key)) {
+          throw new ValidationError(`actionLog[${index}] contains unknown key "${key}"`);
+        }
+      }
+      if (typeof raw.eventId !== "string" || !knownEventIds.has(raw.eventId)) {
+        throw new ValidationError(
+          `actionLog[${index}] references unknown comparison event "${String(raw.eventId)}"`,
+        );
+      }
+      if (seenComparisonIds.has(raw.eventId)) {
+        throw new ValidationError(`actionLog[${index}] duplicates comparison "${raw.eventId}"`);
+      }
+      seenComparisonIds.add(raw.eventId);
+      const entry: SessionAction = { type: "comparison", eventId: raw.eventId };
+      if (raw.clearedSkip !== undefined) {
+        if (typeof raw.clearedSkip !== "boolean") {
+          throw new ValidationError(`actionLog[${index}].clearedSkip must be a boolean`);
+        }
+        entry.clearedSkip = raw.clearedSkip;
+      }
+      result.push(entry);
+    } else if (type === "skip") {
+      for (const key of Object.keys(raw)) {
+        if (!(SKIP_ACTION_KEYS as readonly string[]).includes(key)) {
+          throw new ValidationError(`actionLog[${index}] contains unknown key "${key}"`);
+        }
+      }
+      if (!Array.isArray(raw.pair) || raw.pair.length !== 2) {
+        throw new ValidationError(`actionLog[${index}].pair must be a pair of item ids`);
+      }
+      const [first, second] = raw.pair as [unknown, unknown];
+      if (typeof first !== "string" || !knownItems.has(first)) {
+        throw new ValidationError(
+          `actionLog[${index}].pair references unknown item "${String(first)}"`,
+        );
+      }
+      if (typeof second !== "string" || !knownItems.has(second)) {
+        throw new ValidationError(
+          `actionLog[${index}].pair references unknown item "${String(second)}"`,
+        );
+      }
+      if (first === second) {
+        throw new ValidationError(`actionLog[${index}].pair cannot skip an item against itself`);
+      }
+      result.push({ type: "skip", pair: canonicalPair(first, second) });
+    } else if (type === "exclude") {
+      for (const key of Object.keys(raw)) {
+        if (!(EXCLUDE_ACTION_KEYS as readonly string[]).includes(key)) {
+          throw new ValidationError(`actionLog[${index}] contains unknown key "${key}"`);
+        }
+      }
+      if (typeof raw.itemId !== "string" || !knownItems.has(raw.itemId)) {
+        throw new ValidationError(
+          `actionLog[${index}] references unknown item "${String(raw.itemId)}"`,
+        );
+      }
+      result.push({ type: "exclude", itemId: raw.itemId });
+    } else {
+      throw new ValidationError(`actionLog[${index}] has unknown type "${String(type)}"`);
+    }
+  }
+  return result;
 }
 
 function validateEvent(
@@ -174,6 +277,7 @@ export class RankingSession {
   private _excluded: Set<ItemId>;
   private _history: ComparisonEvent[];
   private _skippedPairs: [ItemId, ItemId][];
+  private _actionLog: SessionAction[];
   private readonly _matchmaker: Matchmaker;
   private readonly _convergence: ConvergenceEstimator;
   private readonly _ratingModel: RatingModel | undefined;
@@ -251,6 +355,12 @@ export class RankingSession {
     this._history = history;
 
     this._skippedPairs = validateSkippedPairs(options.skippedPairs ?? [], itemSet);
+
+    if (options.actionLog !== undefined) {
+      this._actionLog = validateActionLog(options.actionLog, itemSet, seenEventIds);
+    } else {
+      this._actionLog = history.map((event) => ({ type: "comparison", eventId: event.id }));
+    }
 
     if (
       options.matchmaker !== undefined &&
@@ -378,12 +488,19 @@ export class RankingSession {
 
   excludeItem(id: ItemId): void {
     this.assertKnownItem(id);
-    this._excluded.add(id);
+    if (!this._excluded.has(id)) {
+      this._excluded.add(id);
+      this._actionLog = [...this._actionLog, { type: "exclude", itemId: id }];
+    }
   }
 
   includeItem(id: ItemId): void {
     this.assertKnownItem(id);
-    this._excluded.delete(id);
+    if (this._excluded.delete(id)) {
+      this._actionLog = this._actionLog.filter(
+        (action) => !(action.type === "exclude" && action.itemId === id),
+      );
+    }
   }
 
   addItem(id: ItemId, bucket: string | null = null): void {
@@ -403,10 +520,22 @@ export class RankingSession {
     this._items = this._items.filter((item) => item !== id);
     delete this._buckets[id];
     this._excluded.delete(id);
+    const removedEventIds = new Set(
+      this._history.filter((event) => event.a === id || event.b === id).map((event) => event.id),
+    );
     this._history = this._history.filter((event) => event.a !== id && event.b !== id);
     this._skippedPairs = this._skippedPairs.filter(
       ([first, second]) => first !== id && second !== id,
     );
+    this._actionLog = this._actionLog.filter((action) => {
+      if (action.type === "comparison") {
+        return !removedEventIds.has(action.eventId);
+      }
+      if (action.type === "skip") {
+        return action.pair[0] !== id && action.pair[1] !== id;
+      }
+      return action.itemId !== id;
+    });
   }
 
   nextPair(): { a: ItemId; b: ItemId } | null {
@@ -441,11 +570,16 @@ export class RankingSession {
     this._history = [...this._history, entry];
 
     const key = pairKey(a, b);
-    if (this._skippedPairs.some(([first, second]) => pairKey(first, second) === key)) {
+    const hadSkip = this._skippedPairs.some(([first, second]) => pairKey(first, second) === key);
+    if (hadSkip) {
       this._skippedPairs = this._skippedPairs.filter(
         ([first, second]) => pairKey(first, second) !== key,
       );
     }
+    const action: SessionAction = hadSkip
+      ? { type: "comparison", eventId: entry.id, clearedSkip: true }
+      : { type: "comparison", eventId: entry.id };
+    this._actionLog = [...this._actionLog, action];
   }
 
   skipPair(a: ItemId, b: ItemId): void {
@@ -456,7 +590,9 @@ export class RankingSession {
     }
     const key = pairKey(a, b);
     if (!this._skippedPairs.some(([first, second]) => pairKey(first, second) === key)) {
-      this._skippedPairs = [...this._skippedPairs, canonicalPair(a, b)];
+      const pair = canonicalPair(a, b);
+      this._skippedPairs = [...this._skippedPairs, pair];
+      this._actionLog = [...this._actionLog, { type: "skip", pair }];
     }
   }
 
@@ -471,6 +607,9 @@ export class RankingSession {
       this._skippedPairs = this._skippedPairs.filter(
         ([first, second]) => pairKey(first, second) !== key,
       );
+      this._actionLog = this._actionLog.filter(
+        (action) => !(action.type === "skip" && pairKey(action.pair[0], action.pair[1]) === key),
+      );
     }
   }
 
@@ -482,7 +621,52 @@ export class RankingSession {
       return false;
     }
     const removeCount = Math.min(steps, this._history.length);
+    const removed = this._history.slice(this._history.length - removeCount);
+    const removedIds = new Set(removed.map((event) => event.id));
     this._history = this._history.slice(0, this._history.length - removeCount);
+    this._actionLog = this._actionLog.filter(
+      (action) => !(action.type === "comparison" && removedIds.has(action.eventId)),
+    );
+    return true;
+  }
+
+  /** Undo the most recent comparison, skip, or exclusion actions in reverse order. */
+  undoAction(steps = 1): boolean {
+    if (typeof steps !== "number" || !Number.isInteger(steps) || steps < 1) {
+      return false;
+    }
+    if (this._actionLog.length === 0) {
+      return false;
+    }
+    const removeCount = Math.min(steps, this._actionLog.length);
+    const nextLog = [...this._actionLog];
+    for (let i = 0; i < removeCount; i += 1) {
+      const action = nextLog.pop();
+      if (action === undefined) {
+        break;
+      }
+      if (action.type === "comparison") {
+        const removedEvent = this._history.find((event) => event.id === action.eventId);
+        this._history = this._history.filter((event) => event.id !== action.eventId);
+        if (action.clearedSkip && removedEvent !== undefined) {
+          const key = pairKey(removedEvent.a, removedEvent.b);
+          if (!this._skippedPairs.some(([first, second]) => pairKey(first, second) === key)) {
+            this._skippedPairs = [
+              ...this._skippedPairs,
+              canonicalPair(removedEvent.a, removedEvent.b),
+            ];
+          }
+        }
+      } else if (action.type === "skip") {
+        const key = pairKey(action.pair[0], action.pair[1]);
+        this._skippedPairs = this._skippedPairs.filter(
+          ([first, second]) => pairKey(first, second) !== key,
+        );
+      } else {
+        this._excluded.delete(action.itemId);
+      }
+    }
+    this._actionLog = nextLog;
     return true;
   }
 
@@ -555,6 +739,12 @@ export class RankingSession {
     return this._convergence.estimate(this.getState());
   }
 
+  getTopPrecision(k?: number): TopPrecisionStatus {
+    const state = this.getState();
+    const convergence = this._convergence.estimate(state);
+    return estimateTopPrecision(state, k, convergence);
+  }
+
   getTiers(tierLabels: string[], options?: TieringOptions): TierGroup[] {
     return assignTiers(this.getRanking(), tierLabels, options);
   }
@@ -569,7 +759,7 @@ export class RankingSession {
         configurable: true,
       });
     }
-    return {
+    const snapshot: SessionSnapshot = {
       version: 1,
       seed: this._seed,
       config: cloneConfig(this._config),
@@ -581,6 +771,10 @@ export class RankingSession {
         ([first, second]) => [first, second] as [ItemId, ItemId],
       ),
     };
+    if (this._actionLog.length > 0) {
+      snapshot.actionLog = this._actionLog.map(copyAction);
+    }
+    return snapshot;
   }
 
   static deserialize(snapshot: unknown): RankingSession {
@@ -589,11 +783,11 @@ export class RankingSession {
         throw new ValidationError("Invalid snapshot: expected a plain object");
       }
       for (const key of Object.keys(snapshot)) {
-        if (!(SNAPSHOT_KEYS as readonly string[]).includes(key)) {
+        if (!(ALLOWED_SNAPSHOT_KEYS as readonly string[]).includes(key)) {
           throw new ValidationError(`Invalid snapshot: unknown key "${key}"`);
         }
       }
-      for (const key of SNAPSHOT_KEYS) {
+      for (const key of REQUIRED_SNAPSHOT_KEYS) {
         if (!Object.hasOwn(snapshot, key)) {
           throw new ValidationError(`Invalid snapshot: missing key "${key}"`);
         }
@@ -657,7 +851,7 @@ export class RankingSession {
         throw new ValidationError("Invalid snapshot: skippedPairs must be an array");
       }
 
-      const session = new RankingSession({
+      const options: RankingSessionOptions = {
         seed,
         config,
         items: snapshot.items as ItemId[],
@@ -665,7 +859,11 @@ export class RankingSession {
         excluded: snapshot.excluded as ItemId[],
         history: snapshot.history as ComparisonEvent[],
         skippedPairs: snapshot.skippedPairs as [ItemId, ItemId][],
-      });
+      };
+      if (Object.hasOwn(snapshot, "actionLog") && snapshot.actionLog !== undefined) {
+        options.actionLog = snapshot.actionLog as SessionAction[];
+      }
+      const session = new RankingSession(options);
       session._config = cloneConfig(config);
       return session;
     } catch (error) {

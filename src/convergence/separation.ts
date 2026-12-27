@@ -1,10 +1,39 @@
+import { resolveConfig } from "../config.js";
+import { ValidationError } from "../errors.js";
 import type { EngineState } from "../matchmaking/types.js";
 import { compareIds, pairKey } from "../pairs.js";
-import type { ConvergenceStatus, ItemId } from "../types.js";
+import type {
+  AmbiguousPair,
+  ConvergenceStatus,
+  DeepPartial,
+  ItemId,
+  RankingConfig,
+  TopPrecisionStatus,
+} from "../types.js";
 import type { ConvergenceEstimator } from "./types.js";
+
+const UNCONVERGED_CONFIDENCE_CAP = 0.99;
 
 function clamp01(value: number): number {
   return Math.min(1, Math.max(0, value));
+}
+
+function normalizeConfidence(
+  confidence: number,
+  targetConfidence: number,
+  isConverged: boolean,
+  hasComparisons: boolean,
+): number {
+  if (isConverged) {
+    return 1;
+  }
+  if (!hasComparisons) {
+    return 0;
+  }
+  const span = targetConfidence - 0.5;
+  const raw =
+    span <= 0 ? (confidence >= targetConfidence ? 1 : 0) : clamp01((confidence - 0.5) / span);
+  return Math.min(UNCONVERGED_CONFIDENCE_CAP, raw);
 }
 
 function activeIdsInRankOrder(state: EngineState, excluded: ReadonlySet<ItemId>): ItemId[] {
@@ -44,6 +73,7 @@ function emptyConvergence(): ConvergenceStatus {
     progress: 1,
     isConverged: true,
     confidence: 1,
+    normalizedConfidence: 1,
     estimatedRemaining: 0,
     resolvedAdjacentPairs: 0,
     totalAdjacentPairs: 0,
@@ -122,6 +152,13 @@ export class SeparationConvergenceEstimator implements ConvergenceEstimator {
     const isConverged =
       (totalAdjacentPairs === 0 || resolvedAdjacentPairs === totalAdjacentPairs) && coverageMet;
     const confidence = totalAdjacentPairs === 0 ? 1 : clamp01(confidenceSum / totalAdjacentPairs);
+    const hasComparisons = state.history.length > 0 || comparisons.some((count) => count > 0);
+    const normalizedConfidence = normalizeConfidence(
+      confidence,
+      config.convergence.targetConfidence,
+      isConverged,
+      hasComparisons,
+    );
 
     let estimatedRemaining = 0;
     if (!isConverged) {
@@ -137,6 +174,7 @@ export class SeparationConvergenceEstimator implements ConvergenceEstimator {
       progress,
       isConverged,
       confidence,
+      normalizedConfidence,
       estimatedRemaining,
       resolvedAdjacentPairs,
       totalAdjacentPairs,
@@ -152,4 +190,157 @@ export function estimateConvergence(state: EngineState): ConvergenceStatus {
 /** Convenience factory for the default convergence estimator. */
 export function createSeparationConvergenceEstimator(): SeparationConvergenceEstimator {
   return new SeparationConvergenceEstimator();
+}
+
+/** Compute top-K precision, settled prefix, and unresolved adjacent pairs for an engine state. */
+export function estimateTopPrecision(
+  state: EngineState,
+  k?: number,
+  convergenceStatus?: ConvergenceStatus,
+): TopPrecisionStatus {
+  if (k !== undefined && (typeof k !== "number" || !Number.isInteger(k) || k < 1)) {
+    throw new ValidationError("k must be an integer >= 1");
+  }
+
+  const excluded = new Set(state.excluded);
+  const ranked = activeIdsInRankOrder(state, excluded);
+  const scope = k === undefined ? ranked.length : Math.min(k, ranked.length);
+  if (scope < 2) {
+    return {
+      scope,
+      settledPrefixCount: scope,
+      settledPairs: 0,
+      totalPairs: 0,
+      confidence: 1,
+      normalizedConfidence: 1,
+      ambiguousPairs: [],
+    };
+  }
+
+  const config = state.config;
+  const convergence = convergenceStatus ?? estimateConvergence(state);
+  const strict = config.bucketing.mode === "strict";
+  const { separationThreshold, targetConfidence, minComparisonsPerItem } = config.convergence;
+
+  const tiePairs = new Set<string>();
+  const skippedPairs = new Set<string>();
+  for (const [first, second] of state.skippedPairs) {
+    skippedPairs.add(pairKey(first, second));
+  }
+  for (const event of state.history) {
+    if (event.choice === "tie" || config.choices[event.choice]?.scoreA === 0.5) {
+      tiePairs.add(pairKey(event.a, event.b));
+    }
+  }
+
+  const topItems = ranked.slice(0, scope);
+  const totalPairs = scope - 1;
+  let settledPairs = 0;
+  let settledPrefixCount = 0;
+  let prefixIntact = true;
+  let confidenceSum = 0;
+  const ambiguousPairs: AmbiguousPair[] = [];
+
+  for (let i = 0; i < totalPairs; i += 1) {
+    const a = topItems[i];
+    const b = topItems[i + 1];
+    if (a === undefined || b === undefined) {
+      continue;
+    }
+    const ratingA = state.ratings[a];
+    const ratingB = state.ratings[b];
+    if (ratingA === undefined || ratingB === undefined) {
+      continue;
+    }
+
+    const winProbability = clamp01(state.ratingModel.winProbability(ratingA, ratingB));
+    confidenceSum += winProbability;
+
+    const key = pairKey(a, b);
+    const strictBoundary = strict && (state.buckets[a] ?? null) !== (state.buckets[b] ?? null);
+    const explicitlyResolved = tiePairs.has(key) || skippedPairs.has(key);
+    const bothCovered =
+      ratingA.comparisons >= minComparisonsPerItem && ratingB.comparisons >= minComparisonsPerItem;
+    const settled =
+      convergence.isConverged ||
+      strictBoundary ||
+      explicitlyResolved ||
+      (bothCovered && winProbability >= separationThreshold);
+
+    if (settled) {
+      settledPairs += 1;
+      if (prefixIntact) {
+        settledPrefixCount += 1;
+      }
+    } else {
+      prefixIntact = false;
+      ambiguousPairs.push({
+        rankA: i + 1,
+        rankB: i + 2,
+        a,
+        b,
+        winProbability,
+      });
+    }
+  }
+
+  if (prefixIntact) {
+    settledPrefixCount = scope;
+  }
+
+  ambiguousPairs.sort((left, right) => {
+    if (left.winProbability !== right.winProbability) {
+      return left.winProbability - right.winProbability;
+    }
+    return left.rankA - right.rankA;
+  });
+
+  const confidence = clamp01(confidenceSum / totalPairs);
+  const topSettled = convergence.isConverged || settledPairs === totalPairs;
+  const hasComparisons =
+    state.history.length > 0 || topItems.some((id) => (state.ratings[id]?.comparisons ?? 0) > 0);
+  const normalizedConfidence = normalizeConfidence(
+    confidence,
+    targetConfidence,
+    topSettled,
+    hasComparisons,
+  );
+
+  return {
+    scope,
+    settledPrefixCount,
+    settledPairs,
+    totalPairs,
+    confidence,
+    normalizedConfidence,
+    ambiguousPairs,
+  };
+}
+
+/**
+ * Pure pre-session estimate of expected comparisons needed to converge
+ * an unbucketed session of `itemCount` items under the given config.
+ */
+export function estimateComparisons(
+  itemCount: number,
+  config?: DeepPartial<RankingConfig>,
+): number {
+  if (typeof itemCount !== "number" || !Number.isInteger(itemCount) || itemCount < 0) {
+    throw new ValidationError("itemCount must be a non-negative integer");
+  }
+  const resolved = resolveConfig(config);
+  if (itemCount < 2) {
+    return 0;
+  }
+  const { separationThreshold, targetConfidence, minComparisonsPerItem } = resolved.convergence;
+  const unresolvedPerPair =
+    0.5 >= separationThreshold
+      ? 0
+      : Math.max(1, Math.ceil(Math.max(0.01, targetConfidence - 0.5) / 0.05));
+  const unresolvedQuestions = (itemCount - 1) * unresolvedPerPair;
+  if (unresolvedQuestions === 0 && minComparisonsPerItem === 0) {
+    return 0;
+  }
+  const coverageQuestions = Math.ceil((itemCount * minComparisonsPerItem) / 2);
+  return Math.max(1, unresolvedQuestions + coverageQuestions);
 }

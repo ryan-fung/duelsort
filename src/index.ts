@@ -12,7 +12,9 @@ export {
 } from "./config.js";
 export {
   createSeparationConvergenceEstimator,
+  estimateComparisons,
   estimateConvergence,
+  estimateTopPrecision,
   SeparationConvergenceEstimator,
 } from "./convergence/separation.js";
 export type { ConvergenceEstimator } from "./convergence/types.js";
